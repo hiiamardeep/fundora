@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { Check, ShieldCheck, Wallet } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 
@@ -108,7 +109,16 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           <div className="w-full max-w-[420px]">{children}</div>
         </div>
         <footer className="px-5 pb-6 text-center text-xs leading-relaxed text-muted sm:px-8">
-          Your data lives in your own Fundora workspace. We never sell or share it.
+          <p>Your data lives in your own Fundora workspace. We never sell or share it.</p>
+          <p className="mt-1 flex items-center justify-center gap-3">
+            <Link href="/privacy" className="underline underline-offset-2 hover:text-ink">
+              Privacy Policy
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link href="/terms" className="underline underline-offset-2 hover:text-ink">
+              Terms of Service
+            </Link>
+          </p>
         </footer>
       </main>
     </div>
