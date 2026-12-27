@@ -11,7 +11,6 @@ import {
   LoaderCircle,
   Lock,
   Mail,
-  Sparkles,
   UserRound,
 } from "lucide-react";
 import { Button, buttonClass } from "@/components/ui/Button";
@@ -28,9 +27,8 @@ export function AuthForm({ mode, initialError = null }: { mode: Mode; initialErr
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(initialError);
   const [submitting, setSubmitting] = useState(false);
-  const [demoLoading, setDemoLoading] = useState(false);
 
-  const busy = submitting || demoLoading;
+  const busy = submitting;
 
   const goToApp = () => {
     router.replace("/dashboard");
@@ -52,19 +50,6 @@ export function AuthForm({ mode, initialError = null }: { mode: Mode; initialErr
     } catch (err) {
       setError(errorMessage(err));
       setSubmitting(false);
-    }
-  }
-
-  async function handleDemo() {
-    if (busy) return;
-    setError(null);
-    setDemoLoading(true);
-    try {
-      await apiFetch("/api/auth/demo", { method: "POST" });
-      goToApp();
-    } catch (err) {
-      setError(errorMessage(err));
-      setDemoLoading(false);
     }
   }
 
@@ -228,33 +213,6 @@ export function AuthForm({ mode, initialError = null }: { mode: Mode; initialErr
           </Button>
         </form>
 
-        <div className="my-5 flex items-center gap-3">
-          <span className="h-px flex-1 bg-line" />
-          <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-muted">or</span>
-          <span className="h-px flex-1 bg-line" />
-        </div>
-
-        <button
-          type="button"
-          onClick={handleDemo}
-          disabled={busy}
-          className={buttonClass("soft", "lg", "w-full")}
-        >
-          {demoLoading ? (
-            <>
-              <LoaderCircle size={17} className="animate-spin" aria-hidden="true" />
-              Preparing your demo…
-            </>
-          ) : (
-            <>
-              <Sparkles size={17} aria-hidden="true" />
-              Explore the live demo
-            </>
-          )}
-        </button>
-        <p className="mt-2.5 text-center text-[12px] leading-relaxed text-muted">
-          A fresh sandbox with 6 months of sample data. No sign-up needed.
-        </p>
       </div>
 
       <p className="mt-6 text-center text-sm text-muted">

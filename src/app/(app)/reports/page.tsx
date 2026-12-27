@@ -502,10 +502,63 @@ export default async function ReportsPage({
                 show {formatMoney(0, currency)} until you add a transaction.
               </p>
             )}
-            <p className="mb-2 text-[11px] font-medium text-muted sm:hidden" aria-hidden="true">
-              Swipe the table sideways to see every column →
-            </p>
-            <div className="-mx-1 overflow-x-auto px-1">
+            <div className="space-y-2.5 md:hidden">
+              {[...series].reverse().map((point) => {
+                const rate =
+                  point.incomeMinor > 0
+                    ? Math.round(((point.incomeMinor - point.expenseMinor) / point.incomeMinor) * 100)
+                    : null;
+                const isCurrent = point.month === data.endMonth;
+                return (
+                  <article
+                    key={point.month}
+                    className={cn(
+                      "rounded-2xl border border-line bg-surface-2/50 p-3.5",
+                      isCurrent && "border-accent/30 bg-accent-soft/35",
+                    )}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-[13.5px] font-bold text-ink">{monthLabel(point.month, "long")}</h3>
+                        {isCurrent && (
+                          <span className="badge bg-accent-soft text-accent-ink">This month</span>
+                        )}
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-surface px-2.5 py-1 text-[11px] font-semibold text-ink-2 ring-1 ring-line">
+                        <span className="text-muted">Saved</span>
+                        <span className="num">{rate === null ? "—" : `${rate}%`}</span>
+                      </span>
+                    </div>
+                    <dl className="mt-3 space-y-2 border-t border-line/70 pt-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-[11.5px] font-medium text-muted">Income</dt>
+                        <dd className="num min-w-0 truncate text-right text-[12.5px] font-semibold text-income">
+                          {formatMoney(point.incomeMinor, currency)}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-[11.5px] font-medium text-muted">Expenses</dt>
+                        <dd className="num min-w-0 truncate text-right text-[12.5px] font-semibold text-expense">
+                          {formatMoney(point.expenseMinor, currency)}
+                        </dd>
+                      </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <dt className="text-[11.5px] font-medium text-muted">Net saved</dt>
+                        <dd
+                          className={cn(
+                            "num min-w-0 truncate text-right text-[12.5px] font-bold",
+                            point.netMinor < 0 ? "text-expense" : "text-ink",
+                          )}
+                        >
+                          {formatMoney(point.netMinor, currency)}
+                        </dd>
+                      </div>
+                    </dl>
+                  </article>
+                );
+              })}
+            </div>
+            <div className="hidden md:block">
               <table className="w-full min-w-[560px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-line text-[10.5px] font-bold uppercase tracking-[0.09em] text-muted">

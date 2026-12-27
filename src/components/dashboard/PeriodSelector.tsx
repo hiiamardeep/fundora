@@ -85,7 +85,7 @@ export function PeriodSelector({
         role="group"
         aria-label="Time period"
         className={cn(
-          "seg no-scrollbar max-w-full self-start overflow-x-auto transition-opacity sm:self-end",
+          "seg w-full flex-wrap transition-opacity sm:w-auto sm:self-end",
           pending && "opacity-70",
         )}
       >
@@ -97,7 +97,7 @@ export function PeriodSelector({
             data-active={preset === item.key}
             onClick={() => choose(item.key)}
             title={item.label}
-            className="seg-item"
+            className="seg-item min-w-0 flex-1 px-1.5 sm:flex-none sm:px-3"
           >
             {pending && preset === item.key ? (
               <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />

@@ -292,7 +292,7 @@ function ShellFrame({ user, children }: { user: ShellUser; children: ReactNode }
   }, [user.theme]);
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh overflow-x-clip">
       <aside className="rail fixed inset-y-0 left-0 z-40 hidden w-[248px] p-4 lg:block">
         <SidebarContent user={user} />
       </aside>
