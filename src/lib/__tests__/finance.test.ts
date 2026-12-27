@@ -21,6 +21,7 @@ import {
 import {
   CHALLENGE_TEMPLATES,
   buildCustomTiles,
+  buildRandomTiles,
 } from "../challenges";
 import {
   buildInsights,
@@ -101,6 +102,29 @@ test("every default challenge template has 20 tiles that sum exactly to its targ
       tpl.key,
     );
     assert.ok(tpl.tileAmountsMinor.every((n) => Number.isInteger(n) && n > 0));
+  }
+});
+
+test("random tiles vary, stay positive and add up exactly to the target", () => {
+  let seed = 42;
+  const rng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (const [target, count] of [
+    [2_000_000, 20],
+    [10_000_000, 20],
+    [500_000, 20],
+    [100_001, 7],
+    [97, 5],
+    [250_000, 100],
+  ] as const) {
+    const tiles = buildRandomTiles(target, count, rng);
+    assert.equal(tiles.length, count, `${target}/${count}`);
+    assert.equal(tiles.reduce((sum, value) => sum + value, 0), target, `${target}/${count}`);
+    assert.ok(tiles.every((value) => Number.isInteger(value) && value > 0), `${target}/${count}`);
+    if (count > 1) assert.ok(new Set(tiles).size > 1, `expected varied tiles for ${target}/${count}`);
   }
 });
 

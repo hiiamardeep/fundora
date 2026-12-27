@@ -29,7 +29,7 @@ import {
   CUSTOM_TEMPLATE_KEY,
   CUSTOM_TILE_MAX,
   CUSTOM_TILE_MIN,
-  buildCustomTiles,
+  buildRandomTiles,
   isChallengeTheme,
 } from "./challenges";
 import { buildInsights, savingsRate, type Totals } from "./analytics";
@@ -683,13 +683,13 @@ export async function createChallenge(
     if (target < count) {
       return { ok: false, error: "Target is too small for that many tiles." };
     }
-    tileAmounts = buildCustomTiles(target, count);
+    tileAmounts = buildRandomTiles(target, count);
     defaultTheme = "golden_classic";
   } else {
     const def = CHALLENGE_TEMPLATES.find((t) => t.key === input.template);
     if (!def) return { ok: false, error: "That challenge template is not available." };
     templateKey = def.key;
-    tileAmounts = def.tileAmountsMinor;
+    tileAmounts = buildRandomTiles(def.targetMinor, def.tileAmountsMinor.length);
     defaultTheme = def.defaultTheme;
   }
 

@@ -94,33 +94,24 @@ function SidebarContent({ user }: { user: ShellUser }) {
   const settingsActive = isActive(pathname, "/settings");
 
   return (
-    <div className="relative flex h-full flex-col">
-      <div className="pointer-events-none absolute -right-20 top-40 h-56 w-56 rounded-full border border-white/[0.05]" aria-hidden="true" />
-      <div className="pointer-events-none absolute -right-28 top-56 h-56 w-56 rounded-full border border-white/[0.04]" aria-hidden="true" />
-
-      <div className="relative flex items-center justify-between px-1">
-        <Logo variant="light" href="/dashboard" />
+    <div className="flex h-full flex-col">
+      <div className="flex items-center justify-between px-1">
+        <Logo href="/dashboard" />
         <ThemeToggle
           initialTheme={user.theme}
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.06] text-white/70 transition hover:bg-white/10 hover:text-white"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-line bg-surface text-ink-2 transition hover:bg-surface-2 hover:text-ink"
         />
       </div>
 
-      <button
-        type="button"
-        onClick={() => openAdd("expense")}
-        className="group relative mt-6 flex h-11 w-full items-center justify-center gap-2.5 rounded-full bg-[#e4fbf1] px-4 text-[13.5px] font-bold text-[#073b2c] shadow-[0_16px_30px_-18px_rgba(4,32,23,0.9)] transition hover:bg-white active:scale-[0.98]"
-      >
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-gradient-to-br from-[#3cdc9c] to-[#0b7453] text-white shadow-sm transition group-hover:scale-105">
-          <Plus size={14} strokeWidth={2.6} aria-hidden="true" />
-        </span>
+      <button type="button" onClick={() => openAdd("expense")} className="btn btn-primary mt-5 h-11 w-full">
+        <Plus size={16} strokeWidth={2.2} aria-hidden="true" />
         Add transaction
       </button>
 
-      <nav aria-label="Main navigation" className="relative mt-6 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+      <nav aria-label="Main navigation" className="mt-6 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
-            <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.17em] text-white/40">
+            <p className="px-3 pb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
               {group.label}
             </p>
             <ul className="space-y-1">
@@ -133,25 +124,19 @@ function SidebarContent({ user }: { user: ShellUser }) {
                       href={item.href}
                       aria-current={active ? "page" : undefined}
                       className={cn(
-                        "group flex h-10 items-center gap-3 rounded-2xl px-3 text-[13.5px] font-semibold transition-all",
+                        "group flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13.5px] font-semibold transition-colors",
                         active
-                          ? "bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                          : "text-white/62 hover:bg-white/[0.06] hover:text-white",
+                          ? "bg-accent-soft text-accent-ink"
+                          : "text-ink-2 hover:bg-surface-2 hover:text-ink",
                       )}
                     >
                       <Icon
-                        size={18}
+                        size={17}
                         strokeWidth={active ? 2.2 : 1.9}
-                        className={active ? "text-[#7cf0c1]" : "text-white/45 transition-colors group-hover:text-white/85"}
+                        className={active ? "text-accent" : "text-muted transition-colors group-hover:text-ink-2"}
                         aria-hidden="true"
                       />
                       {item.label}
-                      {active && (
-                        <span
-                          className="ml-auto h-1.5 w-1.5 rounded-full bg-[#7cf0c1] shadow-[0_0_0_3px_rgba(124,240,193,0.16)]"
-                          aria-hidden="true"
-                        />
-                      )}
                     </Link>
                   </li>
                 );
@@ -161,44 +146,36 @@ function SidebarContent({ user }: { user: ShellUser }) {
         ))}
       </nav>
 
-      <div className="relative mt-4 space-y-2 border-t border-white/10 pt-4">
+      <div className="mt-4 space-y-2 border-t border-line pt-4">
         <Link
           href="/settings"
           aria-current={settingsActive ? "page" : undefined}
           className={cn(
-            "group flex h-10 items-center gap-3 rounded-2xl px-3 text-[13.5px] font-semibold transition-all",
+            "group flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13.5px] font-semibold transition-colors",
             settingsActive
-              ? "bg-white/[0.12] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-              : "text-white/62 hover:bg-white/[0.06] hover:text-white",
+              ? "bg-accent-soft text-accent-ink"
+              : "text-ink-2 hover:bg-surface-2 hover:text-ink",
           )}
         >
           <Settings
-            size={18}
+            size={17}
             strokeWidth={settingsActive ? 2.2 : 1.9}
-            className={settingsActive ? "text-[#7cf0c1]" : "text-white/45 transition-colors group-hover:text-white/85"}
+            className={settingsActive ? "text-accent" : "text-muted transition-colors group-hover:text-ink-2"}
             aria-hidden="true"
           />
           Settings
-          {settingsActive && (
-            <span
-              className="ml-auto h-1.5 w-1.5 rounded-full bg-[#7cf0c1] shadow-[0_0_0_3px_rgba(124,240,193,0.16)]"
-              aria-hidden="true"
-            />
-          )}
         </Link>
 
-        <div className="flex items-center gap-2.5 rounded-2xl border border-white/10 bg-white/[0.06] p-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#ffd15c] to-[#f0a93a] font-display text-[12px] font-extrabold text-[#3a2a04] shadow-[0_6px_14px_-8px_rgba(0,0,0,0.6)]">
+        <div className="flex items-center gap-2.5 rounded-[12px] border border-line bg-surface-2 p-2.5">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent font-display text-[12px] font-extrabold text-on-accent">
             {initials(user.name)}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-[12.5px] font-bold text-white">
+            <p className="flex items-center gap-1.5 text-[12.5px] font-bold text-ink">
               <span className="truncate">{user.name}</span>
-              {user.isDemo && (
-                <span className="badge shrink-0 bg-[#ffd15c]/15 text-[#ffd15c]">Demo</span>
-              )}
+              {user.isDemo && <span className="badge shrink-0 bg-warning-soft text-warning">Demo</span>}
             </p>
-            <p className="mt-0.5 truncate text-[11px] text-white/45">{user.email}</p>
+            <p className="mt-0.5 truncate text-[11px] text-muted">{user.email}</p>
           </div>
           <button
             type="button"
@@ -206,7 +183,7 @@ function SidebarContent({ user }: { user: ShellUser }) {
             disabled={signingOut}
             aria-label="Sign out"
             title="Sign out"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-white/50 transition hover:bg-white/10 hover:text-white disabled:opacity-50"
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] text-muted transition hover:bg-surface-3 hover:text-ink disabled:opacity-50"
           >
             {signingOut ? (
               <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
@@ -227,12 +204,12 @@ function MobileTopBar({ user }: { user: ShellUser }) {
       <div className="flex items-center gap-1.5">
         <ThemeToggle
           initialTheme={user.theme}
-          className="flex h-9 w-9 items-center justify-center rounded-full border border-line bg-surface text-ink-2 shadow-sm transition hover:border-line-strong hover:text-ink"
+          className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-line bg-surface text-ink-2 transition hover:bg-surface-2 hover:text-ink"
         />
         <Link
           href="/settings"
           aria-label="Open profile and settings"
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-[#3cdc9c] to-[#0b7453] font-display text-[11.5px] font-extrabold text-white shadow-[0_8px_16px_-9px_rgba(11,116,83,0.85)] ring-2 ring-surface"
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-accent font-display text-[11.5px] font-extrabold text-on-accent"
         >
           {initials(user.name)}
         </Link>
@@ -290,16 +267,16 @@ function MobileNav() {
       aria-label="Mobile navigation"
       className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 lg:hidden"
     >
-      <div className="relative mx-auto grid h-[66px] max-w-md grid-cols-5 items-center rounded-[24px] border border-line bg-surface/92 px-1.5 shadow-[0_22px_44px_-20px_rgba(8,32,23,0.45)] backdrop-blur-xl dark:shadow-[0_24px_48px_-20px_rgba(0,0,0,0.8)]">
+      <div className="relative mx-auto grid h-[62px] max-w-md grid-cols-5 items-center rounded-[18px] border border-line bg-surface px-1.5 shadow-[0_10px_30px_-18px_rgba(8,32,23,0.35)] dark:shadow-[0_16px_36px_-20px_rgba(0,0,0,0.8)]">
         {MOBILE_NAV.map(item)}
         <div className="flex justify-center">
           <button
             type="button"
             onClick={() => openAdd("expense")}
             aria-label="Add transaction"
-            className="-mt-8 flex h-14 w-14 items-center justify-center rounded-full bg-gradient-to-br from-[#3cdc9c] via-[#12a374] to-[#0b7453] text-white shadow-[0_16px_28px_-10px_rgba(15,138,99,0.85)] ring-[5px] ring-bg transition active:scale-95"
+            className="-mt-7 flex h-14 w-14 items-center justify-center rounded-[16px] bg-accent text-on-accent shadow-[0_10px_20px_-10px_rgba(15,138,99,0.7)] ring-[4px] ring-bg transition active:scale-95"
           >
-            <Plus size={26} strokeWidth={2.5} aria-hidden="true" />
+            <Plus size={24} strokeWidth={2.5} aria-hidden="true" />
           </button>
           <span className="sr-only">Add</span>
         </div>
@@ -316,11 +293,11 @@ function ShellFrame({ user, children }: { user: ShellUser; children: ReactNode }
 
   return (
     <div className="min-h-dvh">
-      <aside className="rail fixed inset-y-0 left-0 z-40 hidden w-[272px] p-5 lg:block">
+      <aside className="rail fixed inset-y-0 left-0 z-40 hidden w-[248px] p-4 lg:block">
         <SidebarContent user={user} />
       </aside>
 
-      <div className="lg:pl-[272px]">
+      <div className="lg:pl-[248px]">
         <MobileTopBar user={user} />
         <main className="mx-auto w-full max-w-[1280px] px-4 pb-32 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-14 lg:pt-8">
           {children}

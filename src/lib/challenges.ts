@@ -285,6 +285,73 @@ export const CUSTOM_TEMPLATE_KEY = "custom";
 export const CUSTOM_TILE_MIN = 5;
 export const CUSTOM_TILE_MAX = 100;
 
+export type RandomSource = () => number;
+
+function allocateUnits(units: number, tileCount: number, rng: RandomSource): number[] {
+  // Give every tile a random weight, then split the target into whole units.
+  // Amounts stay positive and always add up exactly to the target.
+  const weights = Array.from({ length: tileCount }, () => 0.5 + Math.min(Math.max(rng(), 0), 1));
+  const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
+  const allocated = weights.map((weight) => Math.floor((weight / totalWeight) * units));
+  let used = allocated.reduce((sum, value) => sum + value, 0);
+
+  // Share out any rounding leftovers one unit at a time, at random.
+  while (used < units) {
+    allocated[Math.floor(Math.min(Math.max(rng(), 0), 0.999999) * tileCount)] += 1;
+    used += 1;
+  }
+  // Pull back from the largest tiles if flooring overshot.
+  while (used > units) {
+    let largest = 0;
+    for (let i = 1; i < allocated.length; i++) {
+      if (allocated[i] > allocated[largest]) largest = i;
+    }
+    if (allocated[largest] <= 0) break;
+    allocated[largest] -= 1;
+    used -= 1;
+  }
+  // No zero-value tiles: borrow one unit from the biggest neighbour.
+  for (let i = 0; i < allocated.length; i++) {
+    if (allocated[i] > 0) continue;
+    let largest = 0;
+    for (let j = 1; j < allocated.length; j++) {
+      if (allocated[j] > allocated[largest]) largest = j;
+    }
+    if (allocated[largest] > 1) {
+      allocated[largest] -= 1;
+      allocated[i] = 1;
+    }
+  }
+  return allocated;
+}
+
+/**
+ * Build a board of random amount tiles that add up exactly to the target.
+ * Tile order is shuffled as part of the random allocation.
+ */
+export function buildRandomTiles(
+  targetMinor: number,
+  tileCount: number,
+  rng: RandomSource = Math.random,
+): number[] {
+  if (!Number.isInteger(tileCount) || tileCount < 1) return [];
+  if (!Number.isInteger(targetMinor) || targetMinor < tileCount) return [];
+  if (tileCount === 1) return [targetMinor];
+
+  // Keep amounts in clean whole rupees when the target is large enough;
+  // fall back to minor units for tiny targets.
+  const unit = targetMinor >= tileCount * 100 ? 100 : 1;
+  const totalUnits = Math.floor(targetMinor / unit);
+  const remainder = targetMinor - totalUnits * unit;
+
+  const amounts = allocateUnits(totalUnits, tileCount, rng).map((value) => value * unit);
+  if (remainder > 0) {
+    const index = Math.floor(Math.min(Math.max(rng(), 0), 0.999999) * tileCount);
+    amounts[index] += remainder;
+  }
+  return amounts;
+}
+
 /** Split a custom target into ascending tiles whose sum is exactly the target. */
 export function buildCustomTiles(targetMinor: number, tileCount: number): number[] {
   // The leftover minor units go on the last tiles so the grid reads small → large.

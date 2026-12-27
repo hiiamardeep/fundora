@@ -24,14 +24,10 @@ export function Logo({
     <>
       <span
         className={cn(
-          "relative inline-flex items-center justify-center overflow-hidden bg-gradient-to-br from-[#3cdc9c] via-[#0f946a] to-[#076048] text-white shadow-[0_10px_22px_-10px_rgba(15,148,106,0.75)] ring-1 ring-inset ring-white/25",
+          "relative inline-flex items-center justify-center bg-accent text-on-accent",
           mark,
         )}
       >
-        <span
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_100%_at_18%_0%,rgba(255,255,255,0.5),transparent_58%)]"
-          aria-hidden="true"
-        />
         <svg
           width={glyph}
           height={glyph}

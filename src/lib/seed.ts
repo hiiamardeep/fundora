@@ -1,7 +1,7 @@
 import { execute, newId, nowIso, query, withTransaction, type QueryFn, type SqlParam } from "./db";
 import { createUser, hashPassword } from "./auth";
 import { addDays, addMonthsToKey, monthKeyFromDate, monthRange, todayStr } from "./dates";
-import { CHALLENGE_TEMPLATES } from "./challenges";
+import { CHALLENGE_TEMPLATES, buildRandomTiles } from "./challenges";
 import { saveBudget } from "./queries";
 import type { PaymentMethod, TxType } from "./catalog";
 
@@ -301,12 +301,14 @@ export async function seedDemoData(userId: string): Promise<void> {
     ]);
 
     const savedSet = new Set(opts.savedPositions);
-    def.tileAmountsMinor.forEach((amount, index) => {
+    const rand = mulberry32(Number(def.key) + opts.createdDaysAgo * 7919 + 31);
+    const tileAmounts = buildRandomTiles(def.targetMinor, def.tileAmountsMinor.length, rand);
+    tileAmounts.forEach((amount, index) => {
       const position = index + 1;
       let savedAt: string | null = null;
       if (savedSet.has(position)) {
         const spread = Math.max(1, opts.createdDaysAgo - (opts.completedDaysAgo ?? 0) - 1);
-        const daysAgo = Math.max(1, opts.createdDaysAgo - 1 - Math.floor(((position - 1) / def.tileAmountsMinor.length) * spread));
+        const daysAgo = Math.max(1, opts.createdDaysAgo - 1 - Math.floor(((position - 1) / tileAmounts.length) * spread));
         savedAt = stampAt(Math.min(daysAgo, opts.createdDaysAgo - 1), 9 + (position % 8));
         if (savedAt > nowIso()) savedAt = stampAt(1);
         eventRows.push([newId(), id, "saved", amount, position, savedAt]);

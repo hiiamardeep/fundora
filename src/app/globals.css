@@ -66,9 +66,9 @@
   --expense: #c94047;
   --rail: #0b2b22;
   --rail-2: #071c16;
-  --shadow-card: 0 1px 2px rgba(13, 33, 25, 0.035), 0 18px 42px -30px rgba(13, 33, 25, 0.3);
-  --shadow-pop: 0 30px 70px -24px rgba(7, 24, 17, 0.42);
-  --shadow-rail: 14px 0 44px -30px rgba(5, 30, 22, 0.55);
+  --shadow-card: 0 1px 2px rgba(13, 33, 25, 0.04);
+  --shadow-pop: 0 24px 60px -24px rgba(7, 24, 17, 0.35);
+  --shadow-rail: none;
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
@@ -103,9 +103,9 @@
   --expense: #fb8185;
   --rail: #0a211a;
   --rail-2: #061611;
-  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.025) inset, 0 20px 44px -28px rgba(0, 0, 0, 0.85);
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.02) inset;
   --shadow-pop: 0 30px 80px -24px rgba(0, 0, 0, 0.8);
-  --shadow-rail: 14px 0 50px -30px rgba(0, 0, 0, 0.7);
+  --shadow-rail: none;
   --ring: 0 0 0 3px rgba(61, 220, 154, 0.2);
 }
 
@@ -117,10 +117,6 @@
 
   body {
     background-color: var(--bg);
-    background-image:
-      radial-gradient(52% 38% at 100% 0%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%),
-      radial-gradient(38% 32% at 0% 100%, color-mix(in srgb, var(--gold) 7%, transparent), transparent 72%);
-    background-attachment: fixed;
     color: var(--ink);
     font-family: var(--font-sans);
     font-feature-settings: "cv11", "ss01";
@@ -183,7 +179,7 @@
   .card {
     background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 24px;
+    border-radius: 18px;
     box-shadow: var(--shadow-card);
   }
 
@@ -199,44 +195,30 @@
     box-shadow: 0 24px 50px -28px rgba(0, 0, 0, 0.9);
   }
 
-  /* Soft mint-tinted feature card used for summary strips */
+  /* Subtle accent-tinted feature card used for summary strips */
   .hero-soft {
-    background:
-      radial-gradient(85% 130% at 100% 0%, color-mix(in srgb, var(--accent) 13%, transparent), transparent 58%),
-      linear-gradient(135deg, var(--surface) 25%, color-mix(in srgb, var(--accent-soft) 55%, var(--surface)) 100%);
-    border: 1px solid color-mix(in srgb, var(--accent) 20%, var(--line));
+    background: var(--surface);
+    border: 1px solid var(--line);
     box-shadow: var(--shadow-card);
   }
 
   .balance-card {
-    background:
-      radial-gradient(80% 120% at 100% 0%, rgba(84, 230, 170, 0.36) 0%, transparent 55%),
-      radial-gradient(60% 95% at 0% 100%, rgba(242, 189, 63, 0.16) 0%, transparent 55%),
-      linear-gradient(140deg, #0c3226 0%, #0c3f2f 46%, #08251c 100%);
+    background: #0b3a2c;
     color: #f1faf6;
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.09),
-      0 26px 48px -26px rgba(6, 44, 32, 0.78);
+    border: 1px solid #0b3a2c;
+    box-shadow: var(--shadow-card);
   }
   .dark .balance-card {
-    border-color: rgba(110, 231, 183, 0.16);
+    background: #103a2d;
+    border-color: #1b4a3b;
   }
 
-  /* Deep forest rail used by the desktop sidebar */
+  /* Clean, flat sidebar */
   .rail {
-    background:
-      radial-gradient(120% 70% at 100% 0%, color-mix(in srgb, var(--accent) 30%, transparent), transparent 55%),
-      radial-gradient(90% 60% at 0% 100%, rgba(242, 189, 63, 0.13), transparent 60%),
-      linear-gradient(180deg, #0d3328 0%, #0a2a21 45%, #071f19 100%);
-    color: #f0fbf6;
+    background: var(--surface);
+    color: var(--ink);
+    border-right: 1px solid var(--line);
     box-shadow: var(--shadow-rail);
-  }
-  .dark .rail {
-    background:
-      radial-gradient(120% 70% at 100% 0%, rgba(61, 220, 154, 0.16), transparent 55%),
-      radial-gradient(90% 60% at 0% 100%, rgba(255, 209, 92, 0.08), transparent 60%),
-      linear-gradient(180deg, #0b241d 0%, #081b15 50%, #061510 100%);
   }
 
   .input,
@@ -246,7 +228,7 @@
     background: var(--surface);
     color: var(--ink);
     border: 1px solid var(--line-strong);
-    border-radius: 14px;
+    border-radius: 10px;
     padding: 0.625rem 0.875rem;
     font-size: 0.9375rem;
     line-height: 1.4;
@@ -294,7 +276,7 @@
   .input-sm {
     padding: 0.45rem 0.7rem;
     font-size: 0.875rem;
-    border-radius: 12px;
+    border-radius: 9px;
   }
   .textarea {
     resize: vertical;
@@ -314,7 +296,7 @@
     align-items: center;
     justify-content: center;
     gap: 0.5rem;
-    border-radius: 999px;
+    border-radius: 10px;
     font-weight: 650;
     white-space: nowrap;
     cursor: pointer;
@@ -341,19 +323,20 @@
   .btn-icon.btn-sm { height: 2rem; width: 2rem; }
 
   .btn-primary {
-    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-strong) 100%);
+    background: var(--accent);
     color: var(--on-accent);
-    box-shadow: 0 12px 22px -12px color-mix(in srgb, var(--accent) 72%, transparent);
+    box-shadow: none;
   }
   .btn-primary:hover:not(:disabled) {
-    filter: brightness(1.06);
-    box-shadow: 0 14px 26px -12px color-mix(in srgb, var(--accent) 78%, transparent);
+    background: var(--accent-strong);
+    filter: none;
+    box-shadow: none;
   }
   .btn-secondary {
     background: var(--surface);
     color: var(--ink);
     border-color: var(--line-strong);
-    box-shadow: 0 1px 2px rgba(13, 33, 25, 0.04);
+    box-shadow: none;
   }
   .btn-secondary:hover:not(:disabled) {
     background: var(--surface-2);
@@ -377,7 +360,7 @@
   .btn-danger {
     background: var(--danger);
     color: var(--on-danger);
-    box-shadow: 0 12px 22px -14px color-mix(in srgb, var(--danger) 70%, transparent);
+    box-shadow: none;
   }
   .btn-danger:hover:not(:disabled) {
     filter: brightness(0.94);
@@ -422,7 +405,7 @@
     align-items: center;
     gap: 2px;
     padding: 4px;
-    border-radius: 999px;
+    border-radius: 12px;
     background: var(--surface-2);
     border: 1px solid var(--line);
   }
@@ -433,7 +416,7 @@
     gap: 0.35rem;
     height: 2rem;
     padding: 0 0.8rem;
-    border-radius: 999px;
+    border-radius: 8px;
     font-size: 0.8125rem;
     font-weight: 600;
     color: var(--muted);

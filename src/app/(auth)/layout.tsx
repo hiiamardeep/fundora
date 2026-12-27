@@ -4,22 +4,22 @@ import { Check, ShieldCheck, Wallet } from "lucide-react";
 import { Logo } from "@/components/ui/Logo";
 
 const TILES = [
-  { label: "₹1,000", saved: true },
-  { label: "₹500", saved: true },
-  { label: "₹250", saved: true },
-  { label: "₹1,000", saved: true },
-  { label: "₹2,000", saved: true },
-  { label: "₹500", saved: true },
-  { label: "₹250", saved: true },
-  { label: "₹500", saved: true },
-  { label: "₹2,000", saved: true },
-  { label: "₹1,000", saved: true },
-  { label: "₹500", saved: true },
-  { label: "₹1,000", saved: true },
-  { label: "₹250", saved: false },
-  { label: "₹2,000", saved: false },
-  { label: "₹500", saved: false },
-  { label: "₹250", saved: false },
+  { label: "₹1,240", saved: true },
+  { label: "₹860", saved: true },
+  { label: "₹2,130", saved: true },
+  { label: "₹640", saved: true },
+  { label: "₹1,780", saved: true },
+  { label: "₹920", saved: true },
+  { label: "₹1,310", saved: true },
+  { label: "₹560", saved: true },
+  { label: "₹2,490", saved: true },
+  { label: "₹1,120", saved: true },
+  { label: "₹740", saved: true },
+  { label: "₹1,650", saved: true },
+  { label: "₹930", saved: false },
+  { label: "₹2,060", saved: false },
+  { label: "₹1,470", saved: false },
+  { label: "₹680", saved: false },
 ];
 
 const FEATURES = [
@@ -32,31 +32,27 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col bg-bg lg:flex-row">
       {/* Brand panel */}
-      <aside className="relative hidden w-[46%] max-w-[640px] shrink-0 overflow-hidden p-10 lg:flex lg:flex-col xl:p-14">
-        <div className="absolute inset-0 bg-[linear-gradient(158deg,#09281f_0%,#0c3a2c_50%,#071c16_100%)]" />
-        <div className="absolute -left-24 top-1/3 h-80 w-80 rounded-full bg-[#2fcf97]/20 blur-3xl" />
-        <div className="absolute -right-16 -top-20 h-80 w-80 rounded-full bg-[#f6c445]/15 blur-3xl" />
-
-        <div className="relative flex items-center justify-between">
+      <aside className="relative hidden w-[46%] max-w-[640px] shrink-0 overflow-hidden bg-[#0b3a2c] p-10 text-white lg:flex lg:flex-col xl:p-14">
+        <div className="flex items-center justify-between">
           <Logo variant="light" />
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#b9e6d5]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-[#c9e3d8]">
             <ShieldCheck size={13} aria-hidden="true" /> Private by design
           </span>
         </div>
 
-        <div className="relative mt-14 max-w-md">
+        <div className="mt-14 max-w-md">
           <h2 className="font-display text-[34px] font-extrabold leading-[1.12] tracking-[-0.035em] text-white xl:text-[40px]">
             Money feels lighter when you can{" "}
             <span className="text-[#ffd65c]">see the whole picture.</span>
           </h2>
-          <p className="mt-4 text-[15px] leading-relaxed text-[#b9d3c8]">
+          <p className="mt-4 text-[15px] leading-relaxed text-[#c5dbd2]">
             Fundora is a personal finance workspace for everyday people — track spending, plan
             your month, and celebrate every step of your savings journey.
           </p>
           <ul className="mt-7 space-y-3">
             {FEATURES.map((feature) => (
-              <li key={feature} className="flex items-start gap-2.5 text-[14px] leading-snug text-[#dcece4]">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#34d399]/20 text-[#7fe9bd]">
+              <li key={feature} className="flex items-start gap-2.5 text-[14px] leading-snug text-[#e0eee8]">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/10 text-[#7fe9bd]">
                   <Check size={12} strokeWidth={2.6} aria-hidden="true" />
                 </span>
                 {feature}
@@ -65,13 +61,13 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
           </ul>
         </div>
 
-        {/* Decorative golden challenge board */}
-        <div className="relative mt-auto pt-10">
-          <div className="rounded-[26px] border border-white/10 bg-white/[0.06] p-4 backdrop-blur-sm">
-            <div className="mb-3 flex items-center justify-between px-1">
+        {/* Simple challenge board preview */}
+        <div className="mt-auto pt-10">
+          <div className="rounded-[18px] border border-white/15 p-4">
+            <div className="mb-3 flex items-center justify-between gap-2 px-1">
               <div>
                 <p className="font-display text-sm font-bold text-white">₹20,000 Savings Challenge</p>
-                <p className="text-[11px] text-[#a9c4e6]">12 of 16 milestones saved</p>
+                <p className="text-[11px] text-[#a9c8bc]">12 of 16 random amount tiles saved</p>
               </div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#ffd65c] px-2.5 py-1 text-[11px] font-bold text-[#1b2440]">
                 <Wallet size={12} aria-hidden="true" /> 75%
@@ -83,8 +79,8 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
                   key={index}
                   className={
                     tile.saved
-                      ? "flex h-[52px] flex-col items-center justify-center rounded-xl border border-white/35 bg-gradient-to-br from-[#ffe07a] via-[#f8c63c] to-[#e7a80b] text-[#1b2440] shadow-[0_8px_16px_-10px_rgba(247,197,56,0.7)]"
-                      : "flex h-[52px] flex-col items-center justify-center rounded-xl border border-[#ffd65c]/35 bg-white/[0.04] text-[#ffd65c]/80"
+                      ? "flex h-[52px] flex-col items-center justify-center rounded-lg border border-[#7fe9bd]/40 bg-[#15523f] text-[#c9f7e3]"
+                      : "flex h-[52px] flex-col items-center justify-center rounded-lg border border-white/15 text-white/55"
                   }
                 >
                   {tile.saved ? (

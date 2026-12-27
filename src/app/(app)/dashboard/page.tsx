@@ -25,7 +25,6 @@ import { TransactionRows } from "@/components/transactions/TransactionRows";
 import { AddTransactionButton } from "@/components/transactions/AddTransactionButton";
 import { requireUser } from "@/lib/auth";
 import { budgetTone, savingsRate } from "@/lib/analytics";
-import { getChallengeTheme } from "@/lib/challenges";
 import {
   formatRangeLabel,
   isValidDateStr,
@@ -107,11 +106,7 @@ export default async function DashboardPage({
 
       {/* Summary cards */}
       <section aria-label="Financial summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <div className="balance-card relative col-span-2 flex flex-col justify-between overflow-hidden rounded-[24px] p-4 sm:p-5 lg:col-span-1">
-          <div
-            className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-[#4ade9a]/25 blur-2xl"
-            aria-hidden="true"
-          />
+        <div className="balance-card relative col-span-2 flex flex-col justify-between overflow-hidden rounded-[18px] p-4 sm:p-5 lg:col-span-1">
           <div className="relative flex items-start justify-between gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/70 sm:text-xs">
               Available Balance
@@ -502,7 +497,7 @@ export default async function DashboardPage({
               compact
               icon={<Flag size={20} aria-hidden="true" />}
               title="No challenges in progress"
-              description="Pick a ₹5,000 or ₹20,000 template, tap tiles as you save, and watch them fill up."
+              description="Pick a target like ₹20,000 and tap random amount tiles as you save."
               action={
                 <Link href="/savings" className={buttonClass("primary", "sm")}>
                   Start a challenge
@@ -512,23 +507,13 @@ export default async function DashboardPage({
           ) : (
             <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-3">
               {challenges.map((challenge) => {
-                const theme = getChallengeTheme(challenge.theme);
                 return (
                   <li key={challenge.id} className="min-w-0">
                     <Link
                       href={`/savings/${challenge.id}`}
-                      className="card-hover group flex h-full flex-col rounded-2xl border border-line bg-surface-2/60 p-3.5"
+                      className="card-hover group flex h-full flex-col rounded-xl border border-line bg-surface p-3.5"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1" aria-hidden="true">
-                          {theme.swatch.map((color, i) => (
-                            <span
-                              key={i}
-                              className="h-3 w-3 rounded-full border border-black/10"
-                              style={{ background: color }}
-                            />
-                          ))}
-                        </span>
                         <span
                           className={
                             challenge.status === "paused"
@@ -537,6 +522,9 @@ export default async function DashboardPage({
                           }
                         >
                           {challenge.status === "paused" ? "Paused" : "Active"}
+                        </span>
+                        <span className="text-[11px] font-medium text-muted">
+                          {challenge.savedCount}/{challenge.tileCount} tiles
                         </span>
                       </div>
                       <p className="mt-2.5 line-clamp-2 text-[13.5px] font-bold leading-snug text-ink">
@@ -554,7 +542,7 @@ export default async function DashboardPage({
                         <ProgressBar value={clampPct(challenge.pct)} height="sm" label={`${challenge.name} progress`} />
                       </div>
                       <p className="mt-2 text-[11.5px] text-muted">
-                        {formatMoney(challenge.targetMinor, currency)} target · {challenge.savedCount}/{challenge.tileCount} tiles
+                        {formatMoney(challenge.targetMinor, currency)} target
                       </p>
                     </Link>
                   </li>
