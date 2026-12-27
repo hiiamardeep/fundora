@@ -144,7 +144,7 @@ export default async function ReportsPage({
   const sp = await searchParams;
   const months: 6 | 12 = firstParam(sp.months) === "12" ? 12 : 6;
   const currency = user.currency;
-  const data = getAnalytics(user.id, currency, months);
+  const data = await getAnalytics(user.id, currency, months);
 
   const { current, previous, series, categories, insights, highestCategory, avgDailyExpenseMinor } = data;
   const prevMonthLabel = previous.month ? monthLabel(previous.month, "long") : "last month";

@@ -1,5 +1,5 @@
 import { authenticate, jsonError, jsonOk, parseBody } from "@/lib/api-helpers";
-import { getDb, nowIso } from "@/lib/db";
+import { execute, nowIso } from "@/lib/db";
 import { parseAmount } from "@/lib/money";
 import { getCategory } from "@/lib/queries";
 import { transactionSchema } from "@/lib/validation";
@@ -20,22 +20,33 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   const amount = parseAmount(data.amount);
   if (!amount.ok) return jsonError(amount.error);
 
-  const db = getDb();
-  const existing = db
-    .prepare("SELECT id FROM transactions WHERE id = ? AND user_id = ?")
-    .get(id, auth.user.id);
-  if (!existing) return jsonError("Transaction not found.", 404);
+  const existing = await execute(
+    "SELECT id FROM transactions WHERE id = $1 AND user_id = $2",
+    [id, auth.user.id],
+  );
+  if (existing === 0) return jsonError("Transaction not found.", 404);
 
-  const category = getCategory(auth.user.id, data.categoryId);
+  const category = await getCategory(auth.user.id, data.categoryId);
   if (!category || category.type !== data.type) {
     return jsonError("Choose a category that matches this transaction type.");
   }
 
-  db.prepare(
+  await execute(
     `UPDATE transactions
-     SET type = ?, amount_minor = ?, category_id = ?, date = ?, payment_method = ?, note = ?, updated_at = ?
-     WHERE id = ? AND user_id = ?`,
-  ).run(data.type, amount.minor, category.id, data.date, data.paymentMethod, data.note, nowIso(), id, auth.user.id);
+     SET type = $1, amount_minor = $2, category_id = $3, date = $4, payment_method = $5, note = $6, updated_at = $7
+     WHERE id = $8 AND user_id = $9`,
+    [
+      data.type,
+      amount.minor,
+      category.id,
+      data.date,
+      data.paymentMethod,
+      data.note,
+      nowIso(),
+      id,
+      auth.user.id,
+    ],
+  );
 
   return jsonOk({ id });
 }
@@ -45,9 +56,10 @@ export async function DELETE(req: Request, ctx: RouteContext) {
   if (!auth.ok) return auth.response;
 
   const { id } = await ctx.params;
-  const result = getDb()
-    .prepare("DELETE FROM transactions WHERE id = ? AND user_id = ?")
-    .run(id, auth.user.id);
-  if (result.changes === 0) return jsonError("Transaction not found.", 404);
+  const changes = await execute("DELETE FROM transactions WHERE id = $1 AND user_id = $2", [
+    id,
+    auth.user.id,
+  ]);
+  if (changes === 0) return jsonError("Transaction not found.", 404);
   return jsonOk({ id });
 }

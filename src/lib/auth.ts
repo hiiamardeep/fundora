@@ -2,7 +2,16 @@ import bcrypt from "bcryptjs";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { getDb, nowIso } from "./db";
+import type { NextResponse } from "next/server";
+import {
+  execute,
+  newId,
+  nowIso,
+  query,
+  queryOne,
+  withTransaction,
+  type QueryFn,
+} from "./db";
 import { DEFAULT_CATEGORIES, type TxType } from "./catalog";
 import type { ThemePreference, User } from "./types";
 
@@ -14,6 +23,7 @@ interface UserRow {
   name: string;
   email: string;
   password_hash: string;
+  google_sub: string | null;
   currency: string;
   theme: string;
   notify_50: number;
@@ -36,6 +46,7 @@ export function mapUser(row: UserRow): User {
     notify80: !!row.notify_80,
     notify100: !!row.notify_100,
     isDemo: !!row.is_demo,
+    hasPassword: row.password_hash.length > 0,
     createdAt: row.created_at,
   };
 }
@@ -45,6 +56,8 @@ export function hashPassword(password: string): string {
 }
 
 export function verifyPassword(password: string, hash: string): boolean {
+  // Google-only accounts store an empty password hash and cannot use password login.
+  if (!hash) return false;
   try {
     return bcrypt.compareSync(password, hash);
   } catch {
@@ -57,6 +70,8 @@ function hashToken(token: string): string {
 }
 
 function isSecureRequest(request?: Request): boolean {
+  const configured = process.env.APP_URL || process.env.RENDER_EXTERNAL_URL;
+  if (configured?.startsWith("https://")) return true;
   if (!request) return false;
   try {
     const proto = request.headers.get("x-forwarded-proto");
@@ -68,24 +83,33 @@ function isSecureRequest(request?: Request): boolean {
 }
 
 /** Create a DB session and set the HttpOnly session cookie. */
-export async function createSession(userId: string, request?: Request): Promise<void> {
+export async function createSession(
+  userId: string,
+  request?: Request,
+  response?: NextResponse,
+): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = Date.now() + SESSION_TTL_MS;
-  const db = getDb();
+  await execute("DELETE FROM sessions WHERE expires_at <= $1", [Date.now()]);
+  await execute(
+    "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES ($1, $2, $3, $4)",
+    [hashToken(token), userId, expiresAt, nowIso()],
+  );
 
-  db.prepare("DELETE FROM sessions WHERE expires_at <= ?").run(Date.now());
-  db.prepare(
-    "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
-  ).run(hashToken(token), userId, expiresAt, nowIso());
-
-  const store = await cookies();
-  store.set(SESSION_COOKIE, token, {
+  const cookieOptions = {
     httpOnly: true,
-    sameSite: "lax",
+    sameSite: "lax" as const,
     secure: isSecureRequest(request),
     path: "/",
     expires: new Date(expiresAt),
-  });
+  };
+
+  if (response) {
+    response.cookies.set(SESSION_COOKIE, token, cookieOptions);
+  } else {
+    const store = await cookies();
+    store.set(SESSION_COOKIE, token, cookieOptions);
+  }
 }
 
 /** Read the signed-in user from the session cookie, or null. */
@@ -94,13 +118,12 @@ export async function getSessionUser(): Promise<User | null> {
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 
-  const row = getDb()
-    .prepare(
-      `SELECT u.* FROM sessions s
-       JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND s.expires_at > ?`,
-    )
-    .get(hashToken(token), Date.now()) as UserRow | undefined;
+  const row = await queryOne<UserRow>(
+    `SELECT u.* FROM sessions s
+     JOIN users u ON u.id = s.user_id
+     WHERE s.token_hash = $1 AND s.expires_at > $2`,
+    [hashToken(token), Date.now()],
+  );
 
   return row ? mapUser(row) : null;
 }
@@ -115,7 +138,7 @@ export async function destroySession(): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (token) {
-    getDb().prepare("DELETE FROM sessions WHERE token_hash = ?").run(hashToken(token));
+    await execute("DELETE FROM sessions WHERE token_hash = $1", [hashToken(token)]);
   }
   store.delete(SESSION_COOKIE);
 }
@@ -125,11 +148,12 @@ export async function revokeOtherSessions(userId: string): Promise<void> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (token) {
-    getDb()
-      .prepare("DELETE FROM sessions WHERE user_id = ? AND token_hash != ?")
-      .run(userId, hashToken(token));
+    await execute("DELETE FROM sessions WHERE user_id = $1 AND token_hash != $2", [
+      userId,
+      hashToken(token),
+    ]);
   } else {
-    getDb().prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+    await execute("DELETE FROM sessions WHERE user_id = $1", [userId]);
   }
 }
 
@@ -197,43 +221,119 @@ export interface NewUserInput {
   email: string;
   passwordHash: string;
   isDemo?: boolean;
+  googleSub?: string | null;
 }
 
 /** Insert a user with the default category set. Returns the new user id. */
-export function createUser(input: NewUserInput): string {
-  const db = getDb();
+export async function createUser(input: NewUserInput): Promise<string> {
   const userId = randomUUID();
   const now = nowIso();
 
-  const insert = db.transaction(() => {
-    db.prepare(
-      `INSERT INTO users (id, name, email, password_hash, is_demo, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).run(userId, input.name, input.email.toLowerCase(), input.passwordHash, input.isDemo ? 1 : 0, now);
-    seedDefaultCategories(userId);
+  await withTransaction(async (q) => {
+    await q(
+      `INSERT INTO users (id, name, email, password_hash, google_sub, is_demo, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        userId,
+        input.name,
+        input.email.toLowerCase(),
+        input.passwordHash,
+        input.googleSub ?? null,
+        input.isDemo ? 1 : 0,
+        now,
+      ],
+    );
+    await seedDefaultCategories(userId, q);
   });
-  insert();
   return userId;
 }
 
-export function seedDefaultCategories(userId: string): void {
-  const db = getDb();
+export async function seedDefaultCategories(
+  userId: string,
+  q: QueryFn = query,
+): Promise<void> {
   const now = nowIso();
-  const insert = db.prepare(
-    `INSERT INTO categories (id, user_id, type, name, icon, sort_order, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  );
   const counters: Record<TxType, number> = { income: 0, expense: 0 };
   for (const category of DEFAULT_CATEGORIES) {
     counters[category.type] += 1;
-    insert.run(
-      randomUUID(),
-      userId,
-      category.type,
-      category.name,
-      category.icon,
-      counters[category.type],
-      now,
+    await q(
+      `INSERT INTO categories (id, user_id, type, name, icon, sort_order, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        newId(),
+        userId,
+        category.type,
+        category.name,
+        category.icon,
+        counters[category.type],
+        now,
+      ],
     );
+  }
+}
+
+/* ------------------------------- Google sign-in ----------------------------- */
+
+export interface GoogleProfile {
+  sub: string;
+  email: string;
+  name: string;
+}
+
+export class GoogleAccountConflictError extends Error {
+  constructor() {
+    super("This email is already linked to a different Google account.");
+    this.name = "GoogleAccountConflictError";
+  }
+}
+
+async function resolveGoogleUserOnce(profile: GoogleProfile): Promise<string> {
+  const email = profile.email.trim().toLowerCase();
+  return withTransaction(async (q) => {
+    const bySub = (
+      await q<{ id: string }>("SELECT id FROM users WHERE google_sub = $1", [profile.sub])
+    )[0];
+    if (bySub) return bySub.id;
+
+    const byEmail = (
+      await q<{ id: string; google_sub: string | null }>(
+        "SELECT id, google_sub FROM users WHERE email = $1 FOR UPDATE",
+        [email],
+      )
+    )[0];
+    if (byEmail) {
+      if (byEmail.google_sub && byEmail.google_sub !== profile.sub) {
+        throw new GoogleAccountConflictError();
+      }
+      if (!byEmail.google_sub) {
+        await q("UPDATE users SET google_sub = $1 WHERE id = $2", [profile.sub, byEmail.id]);
+      }
+      return byEmail.id;
+    }
+
+    const userId = newId();
+    await q(
+      `INSERT INTO users (id, name, email, password_hash, google_sub, is_demo, created_at)
+       VALUES ($1, $2, $3, $4, $5, 0, $6)`,
+      [userId, profile.name.slice(0, 60), email, "", profile.sub, nowIso()],
+    );
+    await seedDefaultCategories(userId, q);
+    return userId;
+  });
+}
+
+/**
+ * Find the account for a verified Google profile, link it to an existing
+ * email/password account, or create a new account with default categories.
+ */
+export async function resolveGoogleUser(profile: GoogleProfile): Promise<string> {
+  try {
+    return await resolveGoogleUserOnce(profile);
+  } catch (error) {
+    if ((error as { code?: string }).code === "23505") {
+      // Two first-time Google sign-ins raced; the second pass finds the winner.
+      return resolveGoogleUserOnce(profile);
+    }
+    throw error;
   }
 }

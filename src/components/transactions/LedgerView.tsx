@@ -14,7 +14,7 @@ import type { Category, User } from "@/lib/types";
 
 const PAGE_SIZE = 12;
 
-export function LedgerView({
+export async function LedgerView({
   user,
   categories,
   sp,
@@ -28,7 +28,7 @@ export function LedgerView({
   fixedType?: TxType;
 }) {
   const params = parseLedgerParams(sp, categories, fixedType);
-  const page = listTransactions(user.id, {
+  const page = await listTransactions(user.id, {
     type: fixedType ?? (params.type || undefined),
     categoryId: params.categoryId || undefined,
     from: params.from || undefined,

@@ -837,7 +837,7 @@ function DataSection({ user }: { user: User }) {
 
 /* --------------------------------- security -------------------------------- */
 
-function PasswordSection({ isDemo }: { isDemo: boolean }) {
+function PasswordSection({ isDemo, hasPassword }: { isDemo: boolean; hasPassword: boolean }) {
   const toast = useToast();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -850,7 +850,7 @@ function PasswordSection({ isDemo }: { isDemo: boolean }) {
     if (saving) return;
     setError(null);
 
-    if (!current) {
+    if (hasPassword && !current) {
       setError("Enter your current password.");
       return;
     }
@@ -862,7 +862,7 @@ function PasswordSection({ isDemo }: { isDemo: boolean }) {
       setError("The new passwords don't match.");
       return;
     }
-    if (next === current) {
+    if (hasPassword && next === current) {
       setError("Choose a new password that's different from your current one.");
       return;
     }
@@ -871,9 +871,15 @@ function PasswordSection({ isDemo }: { isDemo: boolean }) {
     try {
       await apiFetch("/api/settings/password", {
         method: "POST",
-        body: { currentPassword: current, newPassword: next },
+        body: hasPassword
+          ? { currentPassword: current, newPassword: next }
+          : { newPassword: next },
       });
-      toast.success("Password updated. Any other devices have been signed out.");
+      toast.success(
+        hasPassword
+          ? "Password updated. Any other devices have been signed out."
+          : "Password set. You can now sign in with Google or email.",
+      );
       setCurrent("");
       setNext("");
       setConfirm("");
@@ -886,8 +892,12 @@ function PasswordSection({ isDemo }: { isDemo: boolean }) {
 
   return (
     <Panel
-      title="Password"
-      subtitle="Change the password you use to sign in"
+      title={hasPassword ? "Password" : "Set a password"}
+      subtitle={
+        hasPassword
+          ? "Change the password you use to sign in"
+          : "Add a password so you can also sign in with email"
+      }
       action={
         <span className="icon-badge h-9 w-9 bg-surface-2 text-ink-2">
           <KeyRound size={17} aria-hidden="true" />
@@ -914,21 +924,28 @@ function PasswordSection({ isDemo }: { isDemo: boolean }) {
             <span>{error}</span>
           </div>
         )}
-        <div>
-          <label htmlFor="pw-current" className="label">
-            Current password
-          </label>
-          <input
-            id="pw-current"
-            type="password"
-            autoComplete="current-password"
-            maxLength={100}
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
-            disabled={saving}
-            className="input"
-          />
-        </div>
+        {hasPassword ? (
+          <div>
+            <label htmlFor="pw-current" className="label">
+              Current password
+            </label>
+            <input
+              id="pw-current"
+              type="password"
+              autoComplete="current-password"
+              maxLength={100}
+              value={current}
+              onChange={(e) => setCurrent(e.target.value)}
+              disabled={saving}
+              className="input"
+            />
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-line bg-surface-2 px-3.5 py-2.5 text-[12px] leading-relaxed text-muted">
+            You currently sign in with Google. Set a password to also sign in with email — you can
+            still use Google either way.
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="pw-new" className="label">
@@ -966,13 +983,13 @@ function PasswordSection({ isDemo }: { isDemo: boolean }) {
           <p className="text-[12px] leading-relaxed text-muted">
             Other signed-in devices will be signed out for safety.
           </p>
-          <Button type="submit" size="sm" disabled={saving || !current || !next || !confirm} className="w-full shrink-0 sm:w-auto">
+          <Button type="submit" size="sm" disabled={saving || (hasPassword && !current) || !next || !confirm} className="w-full shrink-0 sm:w-auto">
             {saving ? (
               <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
             ) : (
               <KeyRound size={14} aria-hidden="true" />
             )}
-            {saving ? "Updating…" : "Update password"}
+            {saving ? "Updating…" : hasPassword ? "Update password" : "Set password"}
           </Button>
         </div>
       </form>
@@ -980,7 +997,13 @@ function PasswordSection({ isDemo }: { isDemo: boolean }) {
   );
 }
 
-function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
+function DeleteAccountDialog({
+  onClose,
+  hasPassword,
+}: {
+  onClose: () => void;
+  hasPassword: boolean;
+}) {
   const router = useRouter();
   const toast = useToast();
   const [password, setPassword] = useState("");
@@ -991,13 +1014,16 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
     event.preventDefault();
     if (busy) return;
     setError(null);
-    if (!password) {
+    if (hasPassword && !password) {
       setError("Enter your password to confirm.");
       return;
     }
     setBusy(true);
     try {
-      await apiFetch("/api/account", { method: "DELETE", body: { password } });
+      await apiFetch("/api/account", {
+        method: "DELETE",
+        body: hasPassword ? { password } : {},
+      });
       toast.success("Your account and all its data have been deleted.");
       router.replace("/login");
       router.refresh();
@@ -1053,29 +1079,36 @@ function DeleteAccountDialog({ onClose }: { onClose: () => void }) {
               <span>{error}</span>
             </div>
           )}
-          <div>
-            <label htmlFor="delete-password" className="label">
-              Enter your password to confirm
-            </label>
-            <input
-              id="delete-password"
-              data-autofocus
-              type="password"
-              autoComplete="current-password"
-              maxLength={100}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={busy}
-              className="input"
-              placeholder="Your current password"
-            />
-          </div>
+          {hasPassword ? (
+            <div>
+              <label htmlFor="delete-password" className="label">
+                Enter your password to confirm
+              </label>
+              <input
+                id="delete-password"
+                data-autofocus
+                type="password"
+                autoComplete="current-password"
+                maxLength={100}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={busy}
+                className="input"
+                placeholder="Your current password"
+              />
+            </div>
+          ) : (
+            <p className="rounded-2xl border border-line bg-surface-2 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-muted">
+              You sign in with Google, so no password is needed. Deleting your account is
+              permanent and cannot be undone.
+            </p>
+          )}
         </form>
       </Modal>
   );
 }
 
-function DangerZone({ isDemo }: { isDemo: boolean }) {
+function DangerZone({ isDemo, hasPassword }: { isDemo: boolean; hasPassword: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -1104,7 +1137,7 @@ function DangerZone({ isDemo }: { isDemo: boolean }) {
           </Button>
         </div>
       </Panel>
-      {open && <DeleteAccountDialog onClose={() => setOpen(false)} />}
+      {open && <DeleteAccountDialog hasPassword={hasPassword} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -1187,9 +1220,9 @@ export function SettingsView({
             <DataSection user={user} />
           </div>
           <div id="security" className="scroll-mt-[124px] lg:scroll-mt-24">
-            <PasswordSection isDemo={user.isDemo} />
+            <PasswordSection isDemo={user.isDemo} hasPassword={user.hasPassword} />
           </div>
-          <DangerZone isDemo={user.isDemo} />
+          <DangerZone isDemo={user.isDemo} hasPassword={user.hasPassword} />
         </div>
       </div>
     </div>

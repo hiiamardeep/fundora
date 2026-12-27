@@ -143,7 +143,7 @@ export const settingsSchema = z.object({
 });
 
 export const passwordSchema = z.object({
-  currentPassword: z.string({ error: "Enter your current password." }).min(1, "Enter your current password.").max(100),
+  currentPassword: z.string().max(100, "Password is too long.").optional().default(""),
   newPassword: z
     .string({ error: "Enter a new password." })
     .min(8, "New password should be at least 8 characters.")
@@ -151,5 +151,5 @@ export const passwordSchema = z.object({
 });
 
 export const deleteAccountSchema = z.object({
-  password: z.string({ error: "Enter your password to confirm." }).min(1, "Enter your password to confirm.").max(100),
+  password: z.string().max(100, "Password is too long.").optional().default(""),
 });

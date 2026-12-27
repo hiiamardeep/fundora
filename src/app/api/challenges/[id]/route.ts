@@ -10,7 +10,7 @@ export async function GET(req: Request, ctx: RouteContext) {
   const auth = await authenticate(req);
   if (!auth.ok) return auth.response;
   const { id } = await ctx.params;
-  const detail = getChallengeDetail(auth.user.id, id);
+  const detail = await getChallengeDetail(auth.user.id, id);
   if (!detail) return jsonError("Challenge not found.", 404);
   return jsonOk({ challenge: detail });
 }
@@ -23,7 +23,7 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   const parsed = await parseBody(req, challengeActionSchema);
   if (!parsed.ok) return parsed.response;
 
-  const result = changeChallengeStatus(auth.user.id, id, parsed.data.action);
+  const result = await changeChallengeStatus(auth.user.id, id, parsed.data.action);
   if (!result.ok) return jsonError(result.error, result.status);
   if ("deleted" in result) return jsonOk({ deleted: true });
   return jsonOk({ challenge: result.detail });
@@ -34,7 +34,7 @@ export async function DELETE(req: Request, ctx: RouteContext) {
   if (!auth.ok) return auth.response;
 
   const { id } = await ctx.params;
-  const result = changeChallengeStatus(auth.user.id, id, "delete");
+  const result = await changeChallengeStatus(auth.user.id, id, "delete");
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ deleted: true });
 }

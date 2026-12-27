@@ -1,4 +1,4 @@
-import { getDb, newId, nowIso } from "./db";
+import { execute, newId, nowIso, query, withTransaction, type QueryFn, type SqlParam } from "./db";
 import { createUser, hashPassword } from "./auth";
 import { addDays, addMonthsToKey, monthKeyFromDate, monthRange, todayStr } from "./dates";
 import { CHALLENGE_TEMPLATES } from "./challenges";
@@ -19,44 +19,72 @@ function mulberry32(seed: number): () => number {
 
 const round10 = (minor: number) => Math.round(minor / 1000) * 1000;
 
+/** Insert many rows with one round trip (chunked to stay under parameter limits). */
+async function bulkInsert(
+  q: QueryFn,
+  table: string,
+  columns: string[],
+  rows: SqlParam[][],
+): Promise<void> {
+  if (rows.length === 0) return;
+  const chunkSize = Math.max(1, Math.floor(30_000 / columns.length));
+  for (let start = 0; start < rows.length; start += chunkSize) {
+    const chunk = rows.slice(start, start + chunkSize);
+    const params: SqlParam[] = [];
+    const tuples = chunk.map((row) => {
+      const placeholders = row.map((value) => {
+        params.push(value);
+        return `$${params.length}`;
+      });
+      return `(${placeholders.join(", ")})`;
+    });
+    await q(
+      `INSERT INTO ${table} (${columns.join(", ")}) VALUES ${tuples.join(", ")}`,
+      params,
+    );
+  }
+}
+
 export const DEMO_PASSWORD = "demo1234";
 
 /** Remove demo accounts (and all their data) that are older than 24 hours. */
-export function cleanupOldDemoUsers(): void {
+export async function cleanupOldDemoUsers(): Promise<void> {
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  getDb().prepare("DELETE FROM users WHERE is_demo = 1 AND created_at < ?").run(cutoff);
+  await execute("DELETE FROM users WHERE is_demo = 1 AND created_at < $1", [cutoff]);
 }
 
-export function createDemoUser(): { userId: string; email: string; name: string } {
-  cleanupOldDemoUsers();
+export async function createDemoUser(): Promise<{ userId: string; email: string; name: string }> {
+  await cleanupOldDemoUsers();
   const email = `demo.${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6).toString(36)}@fundora.app`;
   const name = "Riya Sharma";
-  const userId = createUser({ name, email, passwordHash: hashPassword(DEMO_PASSWORD), isDemo: true });
-  seedDemoData(userId);
+  const userId = await createUser({
+    name,
+    email,
+    passwordHash: hashPassword(DEMO_PASSWORD),
+    isDemo: true,
+  });
+  await seedDemoData(userId);
   return { userId, email, name };
 }
 
-export function seedDemoData(userId: string): void {
-  const db = getDb();
+export async function seedDemoData(userId: string): Promise<void> {
   const now = new Date();
   const today = todayStr(now);
   const todayDay = now.getDate();
   const thisMonth = monthKeyFromDate(now);
   const prevMonth = addMonthsToKey(thisMonth, -1);
 
-  const catRows = db
-    .prepare("SELECT id, type, name FROM categories WHERE user_id = ?")
-    .all(userId) as { id: string; type: TxType; name: string }[];
+  const catRows = await query<{ id: string; type: TxType; name: string }>(
+    "SELECT id, type, name FROM categories WHERE user_id = $1",
+    [userId],
+  );
   const cat = (type: TxType, name: string): string => {
     const row = catRows.find((c) => c.type === type && c.name === name);
     if (!row) throw new Error(`Missing demo category ${type}:${name}`);
     return row.id;
   };
 
-  const insertTx = db.prepare(
-    `INSERT INTO transactions (id, user_id, type, amount_minor, category_id, date, payment_method, note, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
+  const txRows: SqlParam[][] = [];
 
   const addTx = (
     type: TxType,
@@ -67,7 +95,7 @@ export function seedDemoData(userId: string): void {
     note: string,
   ) => {
     const stamp = `${date}T09:30:00.000Z`;
-    insertTx.run(
+    txRows.push([
       newId(),
       userId,
       type,
@@ -78,7 +106,7 @@ export function seedDemoData(userId: string): void {
       note,
       stamp,
       stamp,
-    );
+    ]);
   };
 
   const inMonth = (monthKey: string, day: number): string => {
@@ -185,8 +213,28 @@ export function seedDemoData(userId: string): void {
     if (offset === travelMonthOffset) add("expense", "Travel", 480_000, 15, "credit_card", "Weekend trip");
   }
 
+  await withTransaction(async (q) => {
+    await bulkInsert(
+      q,
+      "transactions",
+      [
+        "id",
+        "user_id",
+        "type",
+        "amount_minor",
+        "category_id",
+        "date",
+        "payment_method",
+        "note",
+        "created_at",
+        "updated_at",
+      ],
+      txRows,
+    );
+  });
+
   /* --------------------------------- budgets --------------------------------- */
-  saveBudget(userId, {
+  await saveBudget(userId, {
     month: thisMonth,
     overallLimitMinor: 5_000_000,
     savingsTargetMinor: 6_000_000,
@@ -199,7 +247,7 @@ export function seedDemoData(userId: string): void {
       { categoryId: cat("expense", "Entertainment"), limitMinor: 200_000 },
     ],
   });
-  saveBudget(userId, {
+  await saveBudget(userId, {
     month: prevMonth,
     overallLimitMinor: 4_500_000,
     savingsTargetMinor: 4_500_000,
@@ -214,16 +262,10 @@ export function seedDemoData(userId: string): void {
   });
 
   /* ------------------------------- challenges -------------------------------- */
-  const insertChallenge = db.prepare(
-    `INSERT INTO challenges (id, user_id, name, template, target_minor, theme, status, created_at, completed_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-  const insertTile = db.prepare(
-    "INSERT INTO challenge_tiles (id, challenge_id, position, amount_minor, saved_at) VALUES (?, ?, ?, ?, ?)",
-  );
-  const insertEvent = db.prepare(
-    "INSERT INTO challenge_events (id, challenge_id, action, amount_minor, tile_position, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-  );
+  const challengeRows: SqlParam[][] = [];
+  const tileRows: SqlParam[][] = [];
+  const eventRows: SqlParam[][] = [];
+
   const stampAt = (daysAgo: number, hour = 10): string => {
     const d = new Date(now.getTime() - daysAgo * 86_400_000);
     d.setHours(hour, 15, 0, 0);
@@ -245,7 +287,18 @@ export function seedDemoData(userId: string): void {
     const id = newId();
     const createdAt = stampAt(opts.createdDaysAgo);
     const completedAt = opts.completedDaysAgo !== undefined ? stampAt(opts.completedDaysAgo) : null;
-    insertChallenge.run(id, userId, opts.name, def.key, def.targetMinor, opts.theme, opts.status, createdAt, completedAt, completedAt ?? createdAt);
+    challengeRows.push([
+      id,
+      userId,
+      opts.name,
+      def.key,
+      def.targetMinor,
+      opts.theme,
+      opts.status,
+      createdAt,
+      completedAt,
+      completedAt ?? createdAt,
+    ]);
 
     const savedSet = new Set(opts.savedPositions);
     def.tileAmountsMinor.forEach((amount, index) => {
@@ -256,16 +309,16 @@ export function seedDemoData(userId: string): void {
         const daysAgo = Math.max(1, opts.createdDaysAgo - 1 - Math.floor(((position - 1) / def.tileAmountsMinor.length) * spread));
         savedAt = stampAt(Math.min(daysAgo, opts.createdDaysAgo - 1), 9 + (position % 8));
         if (savedAt > nowIso()) savedAt = stampAt(1);
-        insertEvent.run(newId(), id, "saved", amount, position, savedAt);
+        eventRows.push([newId(), id, "saved", amount, position, savedAt]);
       }
-      insertTile.run(newId(), id, position, amount, savedAt);
+      tileRows.push([newId(), id, position, amount, savedAt]);
     });
-    insertEvent.run(newId(), id, "created", 0, null, createdAt);
+    eventRows.push([newId(), id, "created", 0, null, createdAt]);
     if (opts.completedDaysAgo !== undefined) {
-      insertEvent.run(newId(), id, "completed", 0, null, completedAt);
+      eventRows.push([newId(), id, "completed", 0, null, completedAt]);
     }
     if (opts.pausedDaysAgo !== undefined) {
-      insertEvent.run(newId(), id, "paused", 0, null, stampAt(opts.pausedDaysAgo));
+      eventRows.push([newId(), id, "paused", 0, null, stampAt(opts.pausedDaysAgo)]);
     }
   };
 
@@ -296,14 +349,41 @@ export function seedDemoData(userId: string): void {
     pausedDaysAgo: 6,
   });
 
+  await withTransaction(async (q) => {
+    await bulkInsert(
+      q,
+      "challenges",
+      [
+        "id",
+        "user_id",
+        "name",
+        "template",
+        "target_minor",
+        "theme",
+        "status",
+        "created_at",
+        "completed_at",
+        "updated_at",
+      ],
+      challengeRows,
+    );
+    await bulkInsert(
+      q,
+      "challenge_tiles",
+      ["id", "challenge_id", "position", "amount_minor", "saved_at"],
+      tileRows,
+    );
+    await bulkInsert(
+      q,
+      "challenge_events",
+      ["id", "challenge_id", "action", "amount_minor", "tile_position", "created_at"],
+      eventRows,
+    );
+  });
+
   /* ---------------------------------- goals ---------------------------------- */
-  const insertGoal = db.prepare(
-    `INSERT INTO goals (id, user_id, name, target_minor, target_date, icon, color, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  );
-  const insertEntry = db.prepare(
-    "INSERT INTO goal_entries (id, goal_id, user_id, amount_minor, note, date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  );
+  const goalRows: SqlParam[][] = [];
+  const entryRows: SqlParam[][] = [];
   const seedGoal = (opts: {
     name: string;
     targetMinor: number;
@@ -314,7 +394,7 @@ export function seedDemoData(userId: string): void {
     entries: { amountMinor: number; daysAgo: number; note: string }[];
   }) => {
     const id = newId();
-    insertGoal.run(
+    goalRows.push([
       id,
       userId,
       opts.name,
@@ -324,10 +404,10 @@ export function seedDemoData(userId: string): void {
       opts.color,
       stampAt(opts.createdDaysAgo),
       stampAt(1),
-    );
+    ]);
     for (const entry of opts.entries) {
       const date = addDays(today, -entry.daysAgo);
-      insertEntry.run(newId(), id, userId, entry.amountMinor, entry.note, date, stampAt(entry.daysAgo));
+      entryRows.push([newId(), id, userId, entry.amountMinor, entry.note, date, stampAt(entry.daysAgo)]);
     }
   };
 
@@ -368,5 +448,20 @@ export function seedDemoData(userId: string): void {
       { amountMinor: 600_000, daysAgo: 30, note: "Trip fund started" },
       { amountMinor: 300_000, daysAgo: 10, note: "Weekend savings" },
     ],
+  });
+
+  await withTransaction(async (q) => {
+    await bulkInsert(
+      q,
+      "goals",
+      ["id", "user_id", "name", "target_minor", "target_date", "icon", "color", "created_at", "updated_at"],
+      goalRows,
+    );
+    await bulkInsert(
+      q,
+      "goal_entries",
+      ["id", "goal_id", "user_id", "amount_minor", "note", "date", "created_at"],
+      entryRows,
+    );
   });
 }

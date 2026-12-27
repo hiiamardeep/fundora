@@ -1,5 +1,5 @@
 import { authenticate, jsonError, jsonOk, parseBody } from "@/lib/api-helpers";
-import { getDb } from "@/lib/db";
+import { execute, queryOne } from "@/lib/db";
 import { getCategory, getCategoryUsageCount } from "@/lib/queries";
 import { categoryUpdateSchema } from "@/lib/validation";
 
@@ -15,20 +15,18 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   const parsed = await parseBody(req, categoryUpdateSchema);
   if (!parsed.ok) return parsed.response;
 
-  const category = getCategory(auth.user.id, id);
+  const category = await getCategory(auth.user.id, id);
   if (!category) return jsonError("Category not found.", 404);
 
-  const db = getDb();
-  const duplicate = db
-    .prepare("SELECT id FROM categories WHERE user_id = ? AND type = ? AND name = ? COLLATE NOCASE AND id != ?")
-    .get(auth.user.id, category.type, parsed.data.name, id);
+  const duplicate = await queryOne(
+    "SELECT id FROM categories WHERE user_id = $1 AND type = $2 AND LOWER(name) = LOWER($3) AND id != $4",
+    [auth.user.id, category.type, parsed.data.name, id],
+  );
   if (duplicate) return jsonError("You already have a category with that name.", 409);
 
-  db.prepare("UPDATE categories SET name = ?, icon = ? WHERE id = ? AND user_id = ?").run(
-    parsed.data.name,
-    parsed.data.icon,
-    id,
-    auth.user.id,
+  await execute(
+    "UPDATE categories SET name = $1, icon = $2 WHERE id = $3 AND user_id = $4",
+    [parsed.data.name, parsed.data.icon, id, auth.user.id],
   );
   return jsonOk({ id });
 }
@@ -38,10 +36,10 @@ export async function DELETE(req: Request, ctx: RouteContext) {
   if (!auth.ok) return auth.response;
 
   const { id } = await ctx.params;
-  const category = getCategory(auth.user.id, id);
+  const category = await getCategory(auth.user.id, id);
   if (!category) return jsonError("Category not found.", 404);
 
-  const used = getCategoryUsageCount(auth.user.id, id);
+  const used = await getCategoryUsageCount(auth.user.id, id);
   if (used > 0) {
     return jsonError(
       `"${category.name}" is used by ${used} transaction${used === 1 ? "" : "s"}. Move or delete those transactions before removing it.`,
@@ -49,6 +47,6 @@ export async function DELETE(req: Request, ctx: RouteContext) {
     );
   }
 
-  getDb().prepare("DELETE FROM categories WHERE id = ? AND user_id = ?").run(id, auth.user.id);
+  await execute("DELETE FROM categories WHERE id = $1 AND user_id = $2", [id, auth.user.id]);
   return jsonOk({ id });
 }

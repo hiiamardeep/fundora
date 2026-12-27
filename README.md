@@ -2,16 +2,47 @@
 
 Fundora is a mobile-first personal finance web app: track income and expenses, plan monthly budgets with gentle alerts, run interactive savings challenges, set savings goals, and read honest reports built only from your real data.
 
-Built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, and **SQLite** (`better-sqlite3`). Charts are hand-built with SVG/CSS — no chart library.
+Built with **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS v4**, and **Neon Postgres** (via `pg`). Charts are hand-built with SVG/CSS — no chart library.
 
 ## Quick start
 
-```bash
-npm install
-npm run dev
-```
+1. Create a free Postgres database at [Neon](https://neon.tech) and copy the **pooled** connection string.
+2. Configure the environment:
 
-Open <http://localhost:3000>. Create an account, or tap **Explore the live demo** on the sign-in page to get a fresh, seeded demo workspace (6 months of INR data, budgets, challenges and goals). Demo accounts are isolated from each other and cleaned up automatically after 24 hours.
+   ```bash
+   cp .env.example .env.local
+   # edit .env.local and set DATABASE_URL (plus Google OAuth credentials below)
+   ```
+
+3. Install and run:
+
+   ```bash
+   npm install
+   npm run dev
+   ```
+
+Open <http://localhost:3000>. Use **Continue with Google** (once Google OAuth is configured), create an email/password account, or tap **Explore the live demo** on the sign-in page to get a fresh, seeded demo workspace (6 months of INR data, budgets, challenges and goals). Demo accounts are isolated from each other and cleaned up automatically after 24 hours.
+
+Tables are created automatically with `CREATE TABLE IF NOT EXISTS` on the first database access, so no separate migration step is needed.
+
+### Google sign-in setup
+
+Google OAuth is the primary sign-in option; email/password and the live demo stay available as alternatives.
+
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an **OAuth client ID** of type **Web application**.
+2. Add these **Authorized redirect URIs**:
+   - Local: `http://localhost:3000/api/auth/google/callback`
+   - Render: `https://<your-service>.onrender.com/api/auth/google/callback`
+3. Set the credentials in `.env.local` (and on Render for production):
+
+   ```bash
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   ```
+
+4. Restart the server. The callback URL is derived from the request origin (or `RENDER_EXTERNAL_URL` on Render); set `APP_URL` or `GOOGLE_REDIRECT_URI` if you need to pin it.
+
+First-time Google users get a new account seeded with the default categories. If a verified Google email matches an existing email/password account, the two are linked automatically. Google-created accounts start without a password and can add one later in Settings.
 
 ### Scripts
 
@@ -24,9 +55,37 @@ Open <http://localhost:3000>. Create an account, or tap **Explore the live demo*
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm test` | Unit tests for money parsing, date ranges, challenge tile math, budgets, insights and formatting |
 
-The database lives at `data/fundora.db` by default and is created automatically on first use. Override it with `DATABASE_PATH=/some/path/fundora.db`. Put that path outside the repo if you want it kept elsewhere; `/data/` is git-ignored.
+`DATABASE_URL` is required (`POSTGRES_URL` and `NEON_DATABASE_URL` are accepted as fallbacks). Optional: `PG_POOL_MAX` sets the per-process connection pool size (default `5`).
+
+Google OAuth: `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` enable Google sign-in. `APP_URL` / `GOOGLE_REDIRECT_URI` can override the derived callback origin.
 
 > The production build downloads Inter and Sora through `next/font/google`, so the build machine needs network access to Google Fonts.
+
+## Deploy on Render
+
+The repo includes a [`render.yaml`](render.yaml) Blueprint for a Render Web Service backed by Neon.
+
+### Option A — Blueprint
+
+1. Push this repo to GitHub.
+2. In Render: **New → Blueprint**, pick the repository, and apply.
+3. When prompted, paste your Neon pooled connection string into `DATABASE_URL` and your Google OAuth credentials into `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
+4. Add `https://<your-service>.onrender.com/api/auth/google/callback` to the Google OAuth client's Authorized redirect URIs.
+5. Render runs `npm ci && npm run build`, starts `npm run start`, and health-checks `/api/health`.
+
+### Option B — Manual Web Service
+
+1. In Render: **New → Web Service**, connect the GitHub repo.
+2. Runtime: **Node** · Build Command: `npm ci && npm run build` · Start Command: `npm run start`.
+3. Environment variables:
+   - `DATABASE_URL` = your Neon pooled connection string
+   - `GOOGLE_CLIENT_ID` = Google OAuth web client ID
+   - `GOOGLE_CLIENT_SECRET` = Google OAuth web client secret
+   - `NODE_VERSION` = `22.16.0`
+4. Health Check Path: `/api/health`.
+5. Add the Render callback URL `https://<your-service>.onrender.com/api/auth/google/callback` to the Google OAuth client. Optionally set `APP_URL` to your public URL.
+
+Render supplies `PORT` automatically. No persistent disk is needed because all data lives in Neon.
 
 ## Features
 
@@ -36,8 +95,8 @@ The database lives at `data/fundora.db` by default and is created automatically 
 - **Savings challenges** — pick a preset (₹5,000 / ₹10,000 / ₹20,000 / ₹50,000 / ₹1,00,000) or build a custom target with 5–100 tiles, and choose one of six themes: Golden Classic, Emerald, Ocean, Rose, Minimal White, Dark Premium. Tap a tile to mark it saved; tap a saved tile to undo (with confirmation). Pause, resume, reset and delete with confirmation. Completed challenges move to a celebration state with history and confetti, and can be reopened by undoing a tile. Challenge saving is tracked separately and never counts as income or expenses.
 - **Savings goals** — emoji + colour, optional target date, contributions and withdrawals with full entry history, progress derived from entries; withdrawals cannot exceed what you have saved; goals complete automatically at 100%.
 - **Reports** — 6- or 12-month analytics: KPIs with change vs the previous period, cashflow chart, month-by-month table, category pulse, and insights that only appear when there is enough real data (otherwise a checklist shows what to add).
-- **Settings** — profile, appearance (light / dark / system, also saved to your account), currency selection (formatting only — amounts are never converted), notification thresholds (50% off by default; 80% and 100% on), category manager with usage protection, JSON/CSV export, password change, and account deletion.
-- **Auth & safety** — email/password with bcrypt hashing, hashed HttpOnly session cookies, same-origin checks on mutations, login rate limiting, and every query scoped to the signed-in user.
+- **Settings** — profile, appearance (light / dark / system, also saved to your account), currency selection (formatting only — amounts are never converted), notification thresholds (50% off by default; 80% and 100% on), category manager with usage protection, JSON/CSV export, password change (or setting a password on a Google-created account), and account deletion.
+- **Auth & safety** — Google OAuth as the primary sign-in (authorization code + PKCE, state cookie, verified email) alongside email/password with bcrypt hashing, hashed HttpOnly session cookies, same-origin checks on mutations, login rate limiting, and every query scoped to the signed-in user.
 
 ## Financial rules
 
@@ -61,8 +120,9 @@ src/
                        budgets, challenges, goals, settings, account, export)
   components/          UI primitives, shell/navigation, and feature views
   lib/
-    db.ts              lazy SQLite singleton + idempotent schema
-    auth.ts            sessions, cookies, password checks
+    db.ts              Neon Postgres pool, query helpers, transactions, auto schema
+    auth.ts            sessions, cookies, password checks, Google account linking
+    google-auth.ts     Google OAuth flow, PKCE/state helpers, profile verification
     queries.ts         user-scoped data access
     analytics.ts       summaries, trends and insight generation
     challenges.ts      tile templates, interleaving and theme tokens

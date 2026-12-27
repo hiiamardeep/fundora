@@ -70,7 +70,7 @@ export default async function DashboardPage({
   }
   if (from > to) [from, to] = [to, from];
 
-  const data = getDashboardData(user, from, to);
+  const data = await getDashboardData(user, from, to);
   const { summary, balance, budget, alert, savings, breakdown, recent, challenges, series } = data;
   const currency = user.currency;
 

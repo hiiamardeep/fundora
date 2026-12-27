@@ -17,7 +17,7 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   const built = goalInputFromBody(parsed.data);
   if (!built.ok) return jsonError(built.error);
 
-  const result = updateGoal(auth.user.id, id, built.input);
+  const result = await updateGoal(auth.user.id, id, built.input);
   if (!result.ok) return jsonError(result.error, result.error === "Goal not found." ? 404 : 400);
   return jsonOk({ goal: result.goal });
 }
@@ -26,7 +26,7 @@ export async function DELETE(req: Request, ctx: RouteContext) {
   const auth = await authenticate(req);
   if (!auth.ok) return auth.response;
   const { id } = await ctx.params;
-  const deleted = deleteGoal(auth.user.id, id);
+  const deleted = await deleteGoal(auth.user.id, id);
   if (!deleted) return jsonError("Goal not found.", 404);
   return jsonOk({ id });
 }

@@ -38,11 +38,14 @@ export default async function BudgetsPage({
   const nextMonth = addMonthsToKey(month, 1);
   const range = monthRange(month);
 
-  const budget = getBudgetView(user.id, month);
-  const prevBudget = getBudgetView(user.id, prevMonth);
-  const categories = getCategories(user.id).filter((c) => c.type === "expense");
-  const totals = getTotals(user.id, range.from, range.to);
-  const breakdown = getCategoryBreakdown(user.id, range.from, range.to, "expense");
+  const [budget, prevBudget, allCategories, totals, breakdown] = await Promise.all([
+    getBudgetView(user.id, month),
+    getBudgetView(user.id, prevMonth),
+    getCategories(user.id),
+    getTotals(user.id, range.from, range.to),
+    getCategoryBreakdown(user.id, range.from, range.to, "expense"),
+  ]);
+  const categories = allCategories.filter((c) => c.type === "expense");
 
   return (
     <div className="animate-rise-in">

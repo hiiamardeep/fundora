@@ -13,7 +13,7 @@ export default async function ChallengePage({
 }) {
   const user = await requireUser();
   const { id } = await params;
-  const detail = getChallengeDetail(user.id, id);
+  const detail = await getChallengeDetail(user.id, id);
   if (!detail) notFound();
 
   return <ChallengeBoard challenge={detail} currency={user.currency} />;

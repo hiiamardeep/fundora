@@ -12,7 +12,7 @@ export async function POST(req: Request) {
   const built = goalInputFromBody(parsed.data);
   if (!built.ok) return jsonError(built.error);
 
-  const result = createGoal(auth.user.id, built.input);
+  const result = await createGoal(auth.user.id, built.input);
   if (!result.ok) return jsonError(result.error);
   return jsonOk({ goal: result.goal }, 201);
 }

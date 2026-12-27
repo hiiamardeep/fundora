@@ -2,7 +2,7 @@ import { getSessionUser } from "@/lib/auth";
 import { jsonError } from "@/lib/api-helpers";
 import { PAYMENT_METHODS } from "@/lib/catalog";
 import { formatTimestamp, todayStr, monthLabel } from "@/lib/dates";
-import { getDb } from "@/lib/db";
+import { query } from "@/lib/db";
 import { minorToInput } from "@/lib/money";
 import { getCategories, getChallengeDetail, listChallenges, listGoals, listTransactions } from "@/lib/queries";
 
@@ -24,11 +24,11 @@ export async function GET(req: Request) {
   const format = searchParams.get("format") === "csv" ? "csv" : "json";
   const today = todayStr();
 
-  const all = listTransactions(user.id, { page: 1, pageSize: 100 });
+  const all = await listTransactions(user.id, { page: 1, pageSize: 100 });
   // Export every transaction, not just the first page.
   const transactions: typeof all.items = [...all.items];
   for (let page = 2; page <= all.totalPages; page++) {
-    transactions.push(...listTransactions(user.id, { page, pageSize: 100 }).items);
+    transactions.push(...(await listTransactions(user.id, { page, pageSize: 100 })).items);
   }
 
   if (format === "csv") {
@@ -59,42 +59,53 @@ export async function GET(req: Request) {
     });
   }
 
-  const db = getDb();
-  const budgets = db
-    .prepare(
-      "SELECT id, month, overall_limit_minor, savings_target_minor FROM budgets WHERE user_id = ? ORDER BY month ASC",
-    )
-    .all(user.id) as { id: string; month: string; overall_limit_minor: number; savings_target_minor: number }[];
-  const budgetCats = db
-    .prepare(
-      `SELECT bc.budget_id, bc.category_id, c.name, bc.limit_minor
-       FROM budget_categories bc JOIN budgets b ON b.id = bc.budget_id JOIN categories c ON c.id = bc.category_id
-       WHERE b.user_id = ?`,
-    )
-    .all(user.id) as { budget_id: string; category_id: string; name: string; limit_minor: number }[];
+  const budgets = await query<{
+    id: string;
+    month: string;
+    overall_limit_minor: number;
+    savings_target_minor: number;
+  }>(
+    "SELECT id, month, overall_limit_minor, savings_target_minor FROM budgets WHERE user_id = $1 ORDER BY month ASC",
+    [user.id],
+  );
+  const budgetCats = await query<{
+    budget_id: string;
+    category_id: string;
+    name: string;
+    limit_minor: number;
+  }>(
+    `SELECT bc.budget_id, bc.category_id, c.name, bc.limit_minor
+     FROM budget_categories bc JOIN budgets b ON b.id = bc.budget_id JOIN categories c ON c.id = bc.category_id
+     WHERE b.user_id = $1`,
+    [user.id],
+  );
 
-  const challenges = listChallenges(user.id).map((ch) => {
-    const detail = getChallengeDetail(user.id, ch.id);
-    return {
-      id: ch.id,
-      name: ch.name,
-      template: ch.template,
-      theme: ch.theme,
-      status: ch.status,
-      target: minorToInput(ch.targetMinor),
-      saved: minorToInput(ch.savedMinor),
-      createdAt: ch.createdAt,
-      completedAt: ch.completedAt,
-      tiles: detail?.tiles.map((t) => ({
-        position: t.position,
-        amount: minorToInput(t.amountMinor),
-        saved: t.saved,
-        savedAt: t.savedAt,
-      })) ?? [],
-    };
-  });
+  const challengeList = await listChallenges(user.id);
+  const challenges = await Promise.all(
+    challengeList.map(async (ch) => {
+      const detail = await getChallengeDetail(user.id, ch.id);
+      return {
+        id: ch.id,
+        name: ch.name,
+        template: ch.template,
+        theme: ch.theme,
+        status: ch.status,
+        target: minorToInput(ch.targetMinor),
+        saved: minorToInput(ch.savedMinor),
+        createdAt: ch.createdAt,
+        completedAt: ch.completedAt,
+        tiles:
+          detail?.tiles.map((t) => ({
+            position: t.position,
+            amount: minorToInput(t.amountMinor),
+            saved: t.saved,
+            savedAt: t.savedAt,
+          })) ?? [],
+      };
+    }),
+  );
 
-  const goals = listGoals(user.id).map((g) => ({
+  const goals = (await listGoals(user.id)).map((g) => ({
     id: g.id,
     name: g.name,
     icon: g.icon,
@@ -111,12 +122,14 @@ export async function GET(req: Request) {
     })),
   }));
 
+  const categories = await getCategories(user.id);
+
   const payload = {
     app: "Fundora",
     exportedAt: new Date().toISOString(),
     currency: user.currency,
     profile: { name: user.name, email: user.email, memberSince: user.createdAt },
-    categories: getCategories(user.id).map((c) => ({ type: c.type, name: c.name, icon: c.icon })),
+    categories: categories.map((c) => ({ type: c.type, name: c.name, icon: c.icon })),
     transactions: transactions.map((tx) => ({
       date: tx.date,
       type: tx.type,

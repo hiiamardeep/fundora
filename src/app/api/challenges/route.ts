@@ -14,7 +14,7 @@ export async function POST(req: Request) {
   const target = parseOptionalAmount(data.target);
   if (!target.ok) return jsonError(target.error);
 
-  const result = createChallenge(auth.user.id, {
+  const result = await createChallenge(auth.user.id, {
     template: data.template,
     name: data.name,
     theme: data.theme,

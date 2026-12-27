@@ -14,7 +14,7 @@ export async function POST(req: Request, ctx: RouteContext) {
   const parsed = await parseBody(req, challengeTileSchema);
   if (!parsed.ok) return parsed.response;
 
-  const result = setChallengeTile(auth.user.id, id, parsed.data.tileId, parsed.data.saved);
+  const result = await setChallengeTile(auth.user.id, id, parsed.data.tileId, parsed.data.saved);
   if (!result.ok) return jsonError(result.error, result.status);
   return jsonOk({ challenge: result.detail });
 }

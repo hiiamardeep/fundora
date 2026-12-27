@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     bucket.count += 1;
   }
 
-  const { userId } = createDemoUser();
+  const { userId } = await createDemoUser();
   await createSession(userId, req);
   return jsonOk({ demo: true });
 }

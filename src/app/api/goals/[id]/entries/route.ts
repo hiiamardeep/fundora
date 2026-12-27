@@ -20,7 +20,7 @@ export async function POST(req: Request, ctx: RouteContext) {
   if (!amount.ok) return jsonError(amount.error);
 
   const signed = data.direction === "withdrawal" ? -amount.minor : amount.minor;
-  const result = addGoalEntry(auth.user.id, id, {
+  const result = await addGoalEntry(auth.user.id, id, {
     amountMinor: signed,
     note: data.note,
     date: data.date,

@@ -7,7 +7,7 @@ import {
   verifyPassword,
 } from "@/lib/auth";
 import { isSameOrigin, jsonError, jsonOk, parseBody } from "@/lib/api-helpers";
-import { getDb } from "@/lib/db";
+import { queryOne } from "@/lib/db";
 import { loginSchema } from "@/lib/validation";
 
 export async function POST(req: Request) {
@@ -21,9 +21,10 @@ export async function POST(req: Request) {
     return jsonError("Too many attempts. Please wait a few minutes and try again.", 429);
   }
 
-  const row = getDb()
-    .prepare("SELECT id, password_hash FROM users WHERE email = ?")
-    .get(email) as { id: string; password_hash: string } | undefined;
+  const row = await queryOne<{ id: string; password_hash: string }>(
+    "SELECT id, password_hash FROM users WHERE email = $1",
+    [email],
+  );
 
   if (!row || !verifyPassword(password, row.password_hash)) {
     recordLoginFailure(key);

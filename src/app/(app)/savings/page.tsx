@@ -55,9 +55,11 @@ function HistoryIcon({ action }: { action: string }) {
 export default async function SavingsPage() {
   const user = await requireUser();
   const currency = user.currency;
-  const challenges = listChallenges(user.id);
-  const summary = getSavingsSummary(user.id);
-  const history = getChallengeHistory(user.id, 10);
+  const [challenges, summary, history] = await Promise.all([
+    listChallenges(user.id),
+    getSavingsSummary(user.id),
+    getChallengeHistory(user.id, 10),
+  ]);
 
   return (
     <div className="animate-rise-in">

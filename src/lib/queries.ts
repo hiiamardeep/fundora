@@ -1,4 +1,13 @@
-import { getDb, newId, nowIso } from "./db";
+import {
+  execute,
+  newId,
+  nowIso,
+  query,
+  queryOne,
+  withTransaction,
+  type QueryFn,
+  type SqlParam,
+} from "./db";
 import {
   GOAL_COLOR_KEYS,
   GOAL_ICON_SET,
@@ -89,14 +98,13 @@ interface ChallengeRow {
 
 /* -------------------------------- categories ------------------------------- */
 
-export function getCategories(userId: string): Category[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT id, type, name, icon, sort_order FROM categories
-       WHERE user_id = ?
-       ORDER BY CASE type WHEN 'income' THEN 0 ELSE 1 END, sort_order, name`,
-    )
-    .all(userId) as CategoryRow[];
+export async function getCategories(userId: string): Promise<Category[]> {
+  const rows = await query<CategoryRow>(
+    `SELECT id, type, name, icon, sort_order FROM categories
+     WHERE user_id = $1
+     ORDER BY CASE type WHEN 'income' THEN 0 ELSE 1 END, sort_order, name`,
+    [userId],
+  );
   return rows.map((r) => ({
     id: r.id,
     type: r.type,
@@ -106,21 +114,21 @@ export function getCategories(userId: string): Category[] {
   }));
 }
 
-export function getCategory(userId: string, id: string): Category | null {
-  const row = getDb()
-    .prepare(
-      "SELECT id, type, name, icon, sort_order FROM categories WHERE id = ? AND user_id = ?",
-    )
-    .get(id, userId) as CategoryRow | undefined;
+export async function getCategory(userId: string, id: string): Promise<Category | null> {
+  const row = await queryOne<CategoryRow>(
+    "SELECT id, type, name, icon, sort_order FROM categories WHERE id = $1 AND user_id = $2",
+    [id, userId],
+  );
   if (!row) return null;
   return { id: row.id, type: row.type, name: row.name, icon: row.icon, sortOrder: row.sort_order };
 }
 
-export function getCategoryUsageCount(userId: string, categoryId: string): number {
-  const row = getDb()
-    .prepare("SELECT COUNT(*) AS count FROM transactions WHERE user_id = ? AND category_id = ?")
-    .get(userId, categoryId) as { count: number };
-  return row.count;
+export async function getCategoryUsageCount(userId: string, categoryId: string): Promise<number> {
+  const row = await queryOne<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM transactions WHERE user_id = $1 AND category_id = $2",
+    [userId, categoryId],
+  );
+  return row?.count ?? 0;
 }
 
 /* ------------------------------- transactions ------------------------------ */
@@ -164,66 +172,63 @@ function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
-export function listTransactions(userId: string, filter: TxFilter = {}): TxPage {
-  const where: string[] = ["t.user_id = ?"];
-  const params: (string | number)[] = [userId];
+export async function listTransactions(userId: string, filter: TxFilter = {}): Promise<TxPage> {
+  const where: string[] = ["t.user_id = $1"];
+  const params: SqlParam[] = [userId];
 
   if (filter.type === "income" || filter.type === "expense") {
-    where.push("t.type = ?");
     params.push(filter.type);
+    where.push(`t.type = $${params.length}`);
   }
   if (filter.categoryId) {
-    where.push("t.category_id = ?");
     params.push(filter.categoryId);
+    where.push(`t.category_id = $${params.length}`);
   }
   if (filter.from) {
-    where.push("t.date >= ?");
     params.push(filter.from);
+    where.push(`t.date >= $${params.length}`);
   }
   if (filter.to) {
-    where.push("t.date <= ?");
     params.push(filter.to);
+    where.push(`t.date <= $${params.length}`);
   }
   if (filter.q && filter.q.trim()) {
-    const like = `%${escapeLike(filter.q.trim().slice(0, 80))}%`;
-    where.push("(t.note LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\')");
-    params.push(like, like);
+    params.push(`%${escapeLike(filter.q.trim().slice(0, 80))}%`);
+    const likeParam = `$${params.length}`;
+    where.push(`(t.note ILIKE ${likeParam} OR c.name ILIKE ${likeParam})`);
   }
 
   const clause = where.join(" AND ");
   const pageSize = Math.min(Math.max(filter.pageSize ?? 20, 1), 100);
-  const db = getDb();
 
-  const countRow = db
-    .prepare(
-      `SELECT COUNT(*) AS total FROM transactions t JOIN categories c ON c.id = t.category_id WHERE ${clause}`,
-    )
-    .get(...params) as { total: number };
-  const total = countRow.total;
+  const countRow = await queryOne<{ total: number }>(
+    `SELECT COUNT(*) AS total FROM transactions t JOIN categories c ON c.id = t.category_id WHERE ${clause}`,
+    params,
+  );
+  const total = countRow?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(Math.max(filter.page ?? 1, 1), totalPages);
   const offset = (page - 1) * pageSize;
 
   const order = filter.sort === "oldest" ? "ASC" : "DESC";
-  const rows = db
-    .prepare(
+  const [rows, totalsRow] = await Promise.all([
+    query<TxRow>(
       `SELECT t.id, t.type, t.amount_minor, t.category_id, t.date, t.payment_method, t.note,
               t.created_at, c.name AS category_name, c.icon AS category_icon
        FROM transactions t JOIN categories c ON c.id = t.category_id
        WHERE ${clause}
        ORDER BY t.date ${order}, t.created_at ${order}, t.id ${order}
-       LIMIT ? OFFSET ?`,
-    )
-    .all(...params, pageSize, offset) as TxRow[];
-
-  const totalsRow = db
-    .prepare(
+       LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, pageSize, offset],
+    ),
+    queryOne<{ income: number; expense: number }>(
       `SELECT
          COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount_minor ELSE 0 END), 0) AS income,
          COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount_minor ELSE 0 END), 0) AS expense
        FROM transactions t JOIN categories c ON c.id = t.category_id WHERE ${clause}`,
-    )
-    .get(...params) as { income: number; expense: number };
+      params,
+    ),
+  ]);
 
   return {
     items: rows.map(mapTx),
@@ -231,67 +236,72 @@ export function listTransactions(userId: string, filter: TxFilter = {}): TxPage 
     page,
     pageSize,
     totalPages,
-    totals: { incomeMinor: totalsRow.income, expenseMinor: totalsRow.expense },
+    totals: { incomeMinor: totalsRow?.income ?? 0, expenseMinor: totalsRow?.expense ?? 0 },
   };
 }
 
-export function getRecentTransactions(userId: string, limit = 6): TransactionItem[] {
-  return listTransactions(userId, { pageSize: limit }).items;
+export async function getRecentTransactions(
+  userId: string,
+  limit = 6,
+): Promise<TransactionItem[]> {
+  return (await listTransactions(userId, { pageSize: limit })).items;
 }
 
 /** Totals for one user across all time or an inclusive date range. */
-export function getTotals(userId: string, from?: string, to?: string): Totals {
-  const where = ["user_id = ?"];
-  const params: string[] = [userId];
+export async function getTotals(userId: string, from?: string, to?: string): Promise<Totals> {
+  const where = ["user_id = $1"];
+  const params: SqlParam[] = [userId];
   if (from) {
-    where.push("date >= ?");
     params.push(from);
+    where.push(`date >= $${params.length}`);
   }
   if (to) {
-    where.push("date <= ?");
     params.push(to);
+    where.push(`date <= $${params.length}`);
   }
-  const row = getDb()
-    .prepare(
-      `SELECT
-         COALESCE(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END), 0) AS income_minor,
-         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END), 0) AS expense_minor,
-         COALESCE(SUM(CASE WHEN type = 'income' THEN 1 ELSE 0 END), 0) AS income_count,
-         COALESCE(SUM(CASE WHEN type = 'expense' THEN 1 ELSE 0 END), 0) AS expense_count
-       FROM transactions WHERE ${where.join(" AND ")}`,
-    )
-    .get(...params) as {
+  const row = await queryOne<{
     income_minor: number;
     expense_minor: number;
     income_count: number;
     expense_count: number;
-  };
+  }>(
+    `SELECT
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END), 0) AS income_minor,
+       COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END), 0) AS expense_minor,
+       COALESCE(SUM(CASE WHEN type = 'income' THEN 1 ELSE 0 END), 0) AS income_count,
+       COALESCE(SUM(CASE WHEN type = 'expense' THEN 1 ELSE 0 END), 0) AS expense_count
+     FROM transactions WHERE ${where.join(" AND ")}`,
+    params,
+  );
+  const incomeMinor = row?.income_minor ?? 0;
+  const expenseMinor = row?.expense_minor ?? 0;
+  const incomeCount = row?.income_count ?? 0;
+  const expenseCount = row?.expense_count ?? 0;
   return {
-    incomeMinor: row.income_minor,
-    expenseMinor: row.expense_minor,
-    netMinor: row.income_minor - row.expense_minor,
-    incomeCount: row.income_count,
-    expenseCount: row.expense_count,
-    txCount: row.income_count + row.expense_count,
+    incomeMinor,
+    expenseMinor,
+    netMinor: incomeMinor - expenseMinor,
+    incomeCount,
+    expenseCount,
+    txCount: incomeCount + expenseCount,
   };
 }
 
-export function getMonthlySeries(userId: string, months: string[]): MonthPoint[] {
+export async function getMonthlySeries(userId: string, months: string[]): Promise<MonthPoint[]> {
   if (months.length === 0) return [];
   const first = months[0];
   const last = months[months.length - 1];
   const from = monthRange(first).from;
   const to = monthRange(last).to;
-  const rows = getDb()
-    .prepare(
-      `SELECT substr(date, 1, 7) AS month,
-              COALESCE(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END), 0) AS income,
-              COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END), 0) AS expense
-       FROM transactions
-       WHERE user_id = ? AND date >= ? AND date <= ?
-       GROUP BY substr(date, 1, 7)`,
-    )
-    .all(userId, from, to) as { month: string; income: number; expense: number }[];
+  const rows = await query<{ month: string; income: number; expense: number }>(
+    `SELECT substr(date, 1, 7) AS month,
+            COALESCE(SUM(CASE WHEN type = 'income' THEN amount_minor ELSE 0 END), 0) AS income,
+            COALESCE(SUM(CASE WHEN type = 'expense' THEN amount_minor ELSE 0 END), 0) AS expense
+     FROM transactions
+     WHERE user_id = $1 AND date >= $2 AND date <= $3
+     GROUP BY substr(date, 1, 7)`,
+    [userId, from, to],
+  );
 
   const map = new Map(rows.map((r) => [r.month, r]));
   return months.map((month) => {
@@ -302,28 +312,27 @@ export function getMonthlySeries(userId: string, months: string[]): MonthPoint[]
   });
 }
 
-export function getCategoryBreakdown(
+export async function getCategoryBreakdown(
   userId: string,
   from: string,
   to: string,
   type: TxType = "expense",
-): CategoryBreakdownItem[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT c.id AS category_id, c.name, c.icon,
-              SUM(t.amount_minor) AS total, COUNT(*) AS count
-       FROM transactions t JOIN categories c ON c.id = t.category_id
-       WHERE t.user_id = ? AND t.type = ? AND t.date >= ? AND t.date <= ?
-       GROUP BY c.id
-       ORDER BY total DESC, c.name ASC`,
-    )
-    .all(userId, type, from, to) as {
+): Promise<CategoryBreakdownItem[]> {
+  const rows = await query<{
     category_id: string;
     name: string;
     icon: string;
     total: number;
     count: number;
-  }[];
+  }>(
+    `SELECT c.id AS category_id, c.name, c.icon,
+            SUM(t.amount_minor) AS total, COUNT(*) AS count
+     FROM transactions t JOIN categories c ON c.id = t.category_id
+     WHERE t.user_id = $1 AND t.type = $2 AND t.date >= $3 AND t.date <= $4
+     GROUP BY c.id, c.name, c.icon
+     ORDER BY total DESC, c.name ASC`,
+    [userId, type, from, to],
+  );
 
   const grand = rows.reduce((sum, r) => sum + r.total, 0);
   return rows.map((r) => ({
@@ -338,21 +347,18 @@ export function getCategoryBreakdown(
 
 /* ---------------------------------- budgets -------------------------------- */
 
-export function getBudgetView(userId: string, month: string): BudgetView {
-  const db = getDb();
+export async function getBudgetView(userId: string, month: string): Promise<BudgetView> {
   const range = monthRange(month);
-  const spentRow = db
-    .prepare(
-      "SELECT COALESCE(SUM(amount_minor), 0) AS spent FROM transactions WHERE user_id = ? AND type = 'expense' AND date >= ? AND date <= ?",
-    )
-    .get(userId, range.from, range.to) as { spent: number };
-  const spentMinor = spentRow.spent;
+  const spentRow = await queryOne<{ spent: number }>(
+    "SELECT COALESCE(SUM(amount_minor), 0) AS spent FROM transactions WHERE user_id = $1 AND type = 'expense' AND date >= $2 AND date <= $3",
+    [userId, range.from, range.to],
+  );
+  const spentMinor = spentRow?.spent ?? 0;
 
-  const budget = db
-    .prepare(
-      "SELECT id, month, overall_limit_minor, savings_target_minor FROM budgets WHERE user_id = ? AND month = ?",
-    )
-    .get(userId, month) as BudgetRow | undefined;
+  const budget = await queryOne<BudgetRow>(
+    "SELECT id, month, overall_limit_minor, savings_target_minor FROM budgets WHERE user_id = $1 AND month = $2",
+    [userId, month],
+  );
 
   if (!budget) {
     return {
@@ -367,26 +373,25 @@ export function getBudgetView(userId: string, month: string): BudgetView {
     };
   }
 
-  const catRows = db
-    .prepare(
-      `SELECT bc.category_id, c.name, c.icon, bc.limit_minor, c.sort_order,
-              COALESCE((
-                SELECT SUM(t.amount_minor) FROM transactions t
-                WHERE t.user_id = ? AND t.type = 'expense' AND t.category_id = bc.category_id
-                  AND t.date >= ? AND t.date <= ?
-              ), 0) AS spent_minor
-       FROM budget_categories bc JOIN categories c ON c.id = bc.category_id
-       WHERE bc.budget_id = ?
-       ORDER BY c.sort_order ASC, c.name ASC`,
-    )
-    .all(userId, range.from, range.to, budget.id) as {
+  const catRows = await query<{
     category_id: string;
     name: string;
     icon: string;
     limit_minor: number;
     sort_order: number;
     spent_minor: number;
-  }[];
+  }>(
+    `SELECT bc.category_id, c.name, c.icon, bc.limit_minor, c.sort_order,
+            COALESCE((
+              SELECT SUM(t.amount_minor) FROM transactions t
+              WHERE t.user_id = $1 AND t.type = 'expense' AND t.category_id = bc.category_id
+                AND t.date >= $2 AND t.date <= $3
+            ), 0) AS spent_minor
+     FROM budget_categories bc JOIN categories c ON c.id = bc.category_id
+     WHERE bc.budget_id = $4
+     ORDER BY c.sort_order ASC, c.name ASC`,
+    [userId, range.from, range.to, budget.id],
+  );
 
   const categories: BudgetCategoryView[] = catRows.map((row) => {
     const remainingMinor = row.limit_minor - row.spent_minor;
@@ -428,17 +433,16 @@ export interface BudgetSaveInput {
 
 export type BudgetSaveResult = { ok: true; budget: BudgetView } | { ok: false; error: string };
 
-export function saveBudget(userId: string, input: BudgetSaveInput): BudgetSaveResult {
-  const db = getDb();
-
+export async function saveBudget(
+  userId: string,
+  input: BudgetSaveInput,
+): Promise<BudgetSaveResult> {
   // Verify every category belongs to this user and is an expense category.
-  const owned = new Set(
-    (
-      db
-        .prepare("SELECT id FROM categories WHERE user_id = ? AND type = 'expense'")
-        .all(userId) as { id: string }[]
-    ).map((r) => r.id),
+  const ownedRows = await query<{ id: string }>(
+    "SELECT id FROM categories WHERE user_id = $1 AND type = 'expense'",
+    [userId],
   );
+  const owned = new Set(ownedRows.map((r) => r.id));
   for (const item of input.categories) {
     if (!owned.has(item.categoryId)) {
       return { ok: false, error: "One of the selected categories is not available." };
@@ -448,60 +452,66 @@ export function saveBudget(userId: string, input: BudgetSaveInput): BudgetSaveRe
   const cleanCats = input.categories.filter((c) => c.limitMinor > 0);
   const now = nowIso();
 
-  const run = db.transaction(() => {
-    const existing = db
-      .prepare("SELECT id FROM budgets WHERE user_id = ? AND month = ?")
-      .get(userId, input.month) as { id: string } | undefined;
+  await withTransaction(async (q) => {
+    const existing = (
+      await q<{ id: string }>("SELECT id FROM budgets WHERE user_id = $1 AND month = $2", [
+        userId,
+        input.month,
+      ])
+    )[0];
 
     const isEmpty =
       input.overallLimitMinor <= 0 && input.savingsTargetMinor <= 0 && cleanCats.length === 0;
 
     if (isEmpty) {
-      if (existing) db.prepare("DELETE FROM budgets WHERE id = ?").run(existing.id);
+      if (existing) await q("DELETE FROM budgets WHERE id = $1", [existing.id]);
       return;
     }
 
     let budgetId: string;
     if (existing) {
       budgetId = existing.id;
-      db.prepare(
-        "UPDATE budgets SET overall_limit_minor = ?, savings_target_minor = ?, updated_at = ? WHERE id = ?",
-      ).run(input.overallLimitMinor, input.savingsTargetMinor, now, budgetId);
+      await q(
+        "UPDATE budgets SET overall_limit_minor = $1, savings_target_minor = $2, updated_at = $3 WHERE id = $4",
+        [input.overallLimitMinor, input.savingsTargetMinor, now, budgetId],
+      );
     } else {
       budgetId = newId();
-      db.prepare(
+      await q(
         `INSERT INTO budgets (id, user_id, month, overall_limit_minor, savings_target_minor, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      ).run(budgetId, userId, input.month, input.overallLimitMinor, input.savingsTargetMinor, now, now);
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [budgetId, userId, input.month, input.overallLimitMinor, input.savingsTargetMinor, now, now],
+      );
     }
 
-    db.prepare("DELETE FROM budget_categories WHERE budget_id = ?").run(budgetId);
-    const insert = db.prepare(
-      "INSERT INTO budget_categories (id, budget_id, category_id, limit_minor) VALUES (?, ?, ?, ?)",
-    );
+    await q("DELETE FROM budget_categories WHERE budget_id = $1", [budgetId]);
     for (const cat of cleanCats) {
-      insert.run(newId(), budgetId, cat.categoryId, cat.limitMinor);
+      await q(
+        "INSERT INTO budget_categories (id, budget_id, category_id, limit_minor) VALUES ($1, $2, $3, $4)",
+        [newId(), budgetId, cat.categoryId, cat.limitMinor],
+      );
     }
   });
-  run();
 
-  return { ok: true, budget: getBudgetView(userId, input.month) };
+  return { ok: true, budget: await getBudgetView(userId, input.month) };
 }
 
 /** Copy the previous month's budget (limits + savings target) into `month`. */
-export function copyBudgetFromPrevious(userId: string, month: string): BudgetSaveResult {
+export async function copyBudgetFromPrevious(
+  userId: string,
+  month: string,
+): Promise<BudgetSaveResult> {
   const prevMonth = addMonthsToKey(month, -1);
-  const db = getDb();
-  const prev = db
-    .prepare(
-      "SELECT id, overall_limit_minor, savings_target_minor FROM budgets WHERE user_id = ? AND month = ?",
-    )
-    .get(userId, prevMonth) as BudgetRow | undefined;
+  const prev = await queryOne<BudgetRow>(
+    "SELECT id, overall_limit_minor, savings_target_minor FROM budgets WHERE user_id = $1 AND month = $2",
+    [userId, prevMonth],
+  );
   if (!prev) return { ok: false, error: "There is no budget from the previous month to copy." };
 
-  const cats = db
-    .prepare("SELECT category_id, limit_minor FROM budget_categories WHERE budget_id = ?")
-    .all(prev.id) as { category_id: string; limit_minor: number }[];
+  const cats = await query<{ category_id: string; limit_minor: number }>(
+    "SELECT category_id, limit_minor FROM budget_categories WHERE budget_id = $1",
+    [prev.id],
+  );
 
   return saveBudget(userId, {
     month,
@@ -565,43 +575,44 @@ const CHALLENGE_SELECT = `
   FROM challenges ch LEFT JOIN challenge_tiles t ON t.challenge_id = ch.id
 `;
 
-export function listChallenges(userId: string): ChallengeSummary[] {
-  const rows = getDb()
-    .prepare(
-      `${CHALLENGE_SELECT}
-       WHERE ch.user_id = ?
-       GROUP BY ch.id
-       ORDER BY CASE ch.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,
-                COALESCE(ch.completed_at, ch.updated_at) DESC`,
-    )
-    .all(userId) as ChallengeRow[];
+export async function listChallenges(userId: string): Promise<ChallengeSummary[]> {
+  const rows = await query<ChallengeRow>(
+    `${CHALLENGE_SELECT}
+     WHERE ch.user_id = $1
+     GROUP BY ch.id
+     ORDER BY CASE ch.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END,
+              COALESCE(ch.completed_at, ch.updated_at) DESC`,
+    [userId],
+  );
   return rows.map(mapChallengeSummary);
 }
 
-export function getChallengeDetail(userId: string, challengeId: string): ChallengeDetail | null {
-  const db = getDb();
-  const row = db
-    .prepare(`${CHALLENGE_SELECT} WHERE ch.user_id = ? AND ch.id = ? GROUP BY ch.id`)
-    .get(userId, challengeId) as ChallengeRow | undefined;
+export async function getChallengeDetail(
+  userId: string,
+  challengeId: string,
+): Promise<ChallengeDetail | null> {
+  const row = await queryOne<ChallengeRow>(
+    `${CHALLENGE_SELECT} WHERE ch.user_id = $1 AND ch.id = $2 GROUP BY ch.id`,
+    [userId, challengeId],
+  );
   if (!row) return null;
 
-  const tiles = db
-    .prepare(
-      "SELECT id, position, amount_minor, saved_at FROM challenge_tiles WHERE challenge_id = ? ORDER BY position ASC",
-    )
-    .all(challengeId) as { id: string; position: number; amount_minor: number; saved_at: string | null }[];
-
-  const events = db
-    .prepare(
-      "SELECT id, action, amount_minor, tile_position, created_at FROM challenge_events WHERE challenge_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 60",
-    )
-    .all(challengeId) as {
-    id: string;
-    action: string;
-    amount_minor: number;
-    tile_position: number | null;
-    created_at: string;
-  }[];
+  const [tiles, events] = await Promise.all([
+    query<{ id: string; position: number; amount_minor: number; saved_at: string | null }>(
+      "SELECT id, position, amount_minor, saved_at FROM challenge_tiles WHERE challenge_id = $1 ORDER BY position ASC",
+      [challengeId],
+    ),
+    query<{
+      id: string;
+      action: string;
+      amount_minor: number;
+      tile_position: number | null;
+      created_at: string;
+    }>(
+      "SELECT id, action, amount_minor, tile_position, created_at FROM challenge_events WHERE challenge_id = $1 ORDER BY created_at DESC, id DESC LIMIT 60",
+      [challengeId],
+    ),
+  ]);
 
   const mappedTiles: ChallengeTile[] = tiles.map((t) => ({
     id: t.id,
@@ -623,17 +634,17 @@ export function getChallengeDetail(userId: string, challengeId: string): Challen
   return { ...mapChallengeSummary(row), tiles: mappedTiles, events: mappedEvents };
 }
 
-function addChallengeEvent(
+async function addChallengeEvent(
+  q: QueryFn,
   challengeId: string,
   action: string,
   amountMinor = 0,
   tilePosition: number | null = null,
-): void {
-  getDb()
-    .prepare(
-      "INSERT INTO challenge_events (id, challenge_id, action, amount_minor, tile_position, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-    )
-    .run(newId(), challengeId, action, amountMinor, tilePosition, nowIso());
+): Promise<void> {
+  await q(
+    "INSERT INTO challenge_events (id, challenge_id, action, amount_minor, tile_position, created_at) VALUES ($1, $2, $3, $4, $5, $6)",
+    [newId(), challengeId, action, amountMinor, tilePosition, nowIso()],
+  );
 }
 
 export interface CreateChallengeInput {
@@ -649,8 +660,10 @@ export type ChallengeCreateResult =
   | { ok: true; id: string }
   | { ok: false; error: string };
 
-export function createChallenge(userId: string, input: CreateChallengeInput): ChallengeCreateResult {
-  const db = getDb();
+export async function createChallenge(
+  userId: string,
+  input: CreateChallengeInput,
+): Promise<ChallengeCreateResult> {
   let templateKey = input.template;
   let tileAmounts: number[];
   let defaultTheme: string;
@@ -687,27 +700,28 @@ export function createChallenge(userId: string, input: CreateChallengeInput): Ch
   const now = nowIso();
   const challengeId = newId();
 
-  const activeCount = (
-    db
-      .prepare("SELECT COUNT(*) AS count FROM challenges WHERE user_id = ? AND status != 'completed'")
-      .get(userId) as { count: number }
-  ).count;
-  if (activeCount >= 30) {
+  const activeRow = await queryOne<{ count: number }>(
+    "SELECT COUNT(*) AS count FROM challenges WHERE user_id = $1 AND status != 'completed'",
+    [userId],
+  );
+  if ((activeRow?.count ?? 0) >= 30) {
     return { ok: false, error: "You already have 30 open challenges. Complete or delete one first." };
   }
 
-  const run = db.transaction(() => {
-    db.prepare(
+  await withTransaction(async (q) => {
+    await q(
       `INSERT INTO challenges (id, user_id, name, template, target_minor, theme, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
-    ).run(challengeId, userId, name, templateKey, targetMinor, theme, now, now);
-    const insertTile = db.prepare(
-      "INSERT INTO challenge_tiles (id, challenge_id, position, amount_minor) VALUES (?, ?, ?, ?)",
+       VALUES ($1, $2, $3, $4, $5, $6, 'active', $7, $8)`,
+      [challengeId, userId, name, templateKey, targetMinor, theme, now, now],
     );
-    tileAmounts.forEach((amount, index) => insertTile.run(newId(), challengeId, index + 1, amount));
-    addChallengeEvent(challengeId, "created");
+    for (let index = 0; index < tileAmounts.length; index++) {
+      await q(
+        "INSERT INTO challenge_tiles (id, challenge_id, position, amount_minor) VALUES ($1, $2, $3, $4)",
+        [newId(), challengeId, index + 1, tileAmounts[index]],
+      );
+    }
+    await addChallengeEvent(q, challengeId, "created");
   });
-  run();
 
   return { ok: true, id: challengeId };
 }
@@ -716,110 +730,142 @@ export type ChallengeActionResult =
   | { ok: true; detail: ChallengeDetail }
   | { ok: false; status: number; error: string };
 
-export function setChallengeTile(
+export async function setChallengeTile(
   userId: string,
   challengeId: string,
   tileId: string,
   saved: boolean,
-): ChallengeActionResult {
-  const db = getDb();
+): Promise<ChallengeActionResult> {
   const now = nowIso();
 
-  const run = db.transaction((): ChallengeActionResult => {
-    const challenge = db
-      .prepare("SELECT id, status FROM challenges WHERE id = ? AND user_id = ?")
-      .get(challengeId, userId) as { id: string; status: string } | undefined;
-    if (!challenge) return { ok: false, status: 404, error: "Challenge not found." };
-    if (challenge.status === "paused") {
-      return { ok: false, status: 409, error: "This challenge is paused. Resume it to keep saving." };
-    }
-
-    const tile = db
-      .prepare("SELECT id, position, amount_minor, saved_at FROM challenge_tiles WHERE id = ? AND challenge_id = ?")
-      .get(tileId, challengeId) as
-      | { id: string; position: number; amount_minor: number; saved_at: string | null }
-      | undefined;
-    if (!tile) return { ok: false, status: 404, error: "Tile not found." };
-
-    if (saved && tile.saved_at === null) {
-      db.prepare("UPDATE challenge_tiles SET saved_at = ? WHERE id = ?").run(now, tile.id);
-      addChallengeEvent(challengeId, "saved", tile.amount_minor, tile.position);
-
-      const remaining = db
-        .prepare("SELECT COUNT(*) AS count FROM challenge_tiles WHERE challenge_id = ? AND saved_at IS NULL")
-        .get(challengeId) as { count: number };
-
-      if (remaining.count === 0) {
-        db.prepare(
-          "UPDATE challenges SET status = 'completed', completed_at = ?, updated_at = ? WHERE id = ?",
-        ).run(now, now, challengeId);
-        addChallengeEvent(challengeId, "completed");
-      } else {
-        db.prepare("UPDATE challenges SET updated_at = ? WHERE id = ?").run(now, challengeId);
+  const outcome = await withTransaction(
+    async (
+      q,
+    ): Promise<{ ok: true } | { ok: false; status: number; error: string }> => {
+      const challenge = (
+        await q<{ id: string; status: string }>(
+          "SELECT id, status FROM challenges WHERE id = $1 AND user_id = $2",
+          [challengeId, userId],
+        )
+      )[0];
+      if (!challenge) return { ok: false, status: 404, error: "Challenge not found." };
+      if (challenge.status === "paused") {
+        return { ok: false, status: 409, error: "This challenge is paused. Resume it to keep saving." };
       }
-    } else if (!saved && tile.saved_at !== null) {
-      db.prepare("UPDATE challenge_tiles SET saved_at = NULL WHERE id = ?").run(tile.id);
-      addChallengeEvent(challengeId, "unsaved", tile.amount_minor, tile.position);
-      if (challenge.status === "completed") {
-        // Reopen a completed challenge when a tile is unmarked.
-        db.prepare(
-          "UPDATE challenges SET status = 'active', completed_at = NULL, updated_at = ? WHERE id = ?",
-        ).run(now, challengeId);
-      } else {
-        db.prepare("UPDATE challenges SET updated_at = ? WHERE id = ?").run(now, challengeId);
-      }
-    }
-    return { ok: true, detail: getChallengeDetail(userId, challengeId)! };
-  });
 
-  return run();
+      const tile = (
+        await q<{ id: string; position: number; amount_minor: number; saved_at: string | null }>(
+          "SELECT id, position, amount_minor, saved_at FROM challenge_tiles WHERE id = $1 AND challenge_id = $2",
+          [tileId, challengeId],
+        )
+      )[0];
+      if (!tile) return { ok: false, status: 404, error: "Tile not found." };
+
+      if (saved && tile.saved_at === null) {
+        await q("UPDATE challenge_tiles SET saved_at = $1 WHERE id = $2", [now, tile.id]);
+        await addChallengeEvent(q, challengeId, "saved", tile.amount_minor, tile.position);
+
+        const remaining = (
+          await q<{ count: number }>(
+            "SELECT COUNT(*) AS count FROM challenge_tiles WHERE challenge_id = $1 AND saved_at IS NULL",
+            [challengeId],
+          )
+        )[0];
+
+        if (remaining.count === 0) {
+          await q(
+            "UPDATE challenges SET status = 'completed', completed_at = $1, updated_at = $2 WHERE id = $3",
+            [now, now, challengeId],
+          );
+          await addChallengeEvent(q, challengeId, "completed");
+        } else {
+          await q("UPDATE challenges SET updated_at = $1 WHERE id = $2", [now, challengeId]);
+        }
+      } else if (!saved && tile.saved_at !== null) {
+        await q("UPDATE challenge_tiles SET saved_at = NULL WHERE id = $1", [tile.id]);
+        await addChallengeEvent(q, challengeId, "unsaved", tile.amount_minor, tile.position);
+        if (challenge.status === "completed") {
+          // Reopen a completed challenge when a tile is unmarked.
+          await q(
+            "UPDATE challenges SET status = 'active', completed_at = NULL, updated_at = $1 WHERE id = $2",
+            [now, challengeId],
+          );
+        } else {
+          await q("UPDATE challenges SET updated_at = $1 WHERE id = $2", [now, challengeId]);
+        }
+      }
+      return { ok: true };
+    },
+  );
+
+  if (!outcome.ok) return outcome;
+  const detail = await getChallengeDetail(userId, challengeId);
+  return { ok: true, detail: detail! };
 }
 
-export function changeChallengeStatus(
+export async function changeChallengeStatus(
   userId: string,
   challengeId: string,
   action: "pause" | "resume" | "reset" | "delete",
-): ChallengeActionResult | { ok: true; deleted: true } {
-  const db = getDb();
+): Promise<ChallengeActionResult | { ok: true; deleted: true }> {
   const now = nowIso();
 
-  const run = db.transaction(():
-    | ChallengeActionResult
-    | { ok: true; deleted: true } => {
-    const challenge = db
-      .prepare("SELECT id, status FROM challenges WHERE id = ? AND user_id = ?")
-      .get(challengeId, userId) as { id: string; status: string } | undefined;
-    if (!challenge) return { ok: false, status: 404, error: "Challenge not found." };
+  const outcome = await withTransaction(
+    async (
+      q,
+    ): Promise<
+      | { ok: true }
+      | { ok: true; deleted: true }
+      | { ok: false; status: number; error: string }
+    > => {
+      const challenge = (
+        await q<{ id: string; status: string }>(
+          "SELECT id, status FROM challenges WHERE id = $1 AND user_id = $2",
+          [challengeId, userId],
+        )
+      )[0];
+      if (!challenge) return { ok: false, status: 404, error: "Challenge not found." };
 
-    if (action === "delete") {
-      db.prepare("DELETE FROM challenges WHERE id = ?").run(challengeId);
-      return { ok: true, deleted: true };
-    }
-
-    if (action === "pause") {
-      if (challenge.status !== "active") {
-        return { ok: false, status: 409, error: "Only active challenges can be paused." };
+      if (action === "delete") {
+        await q("DELETE FROM challenges WHERE id = $1", [challengeId]);
+        return { ok: true, deleted: true };
       }
-      db.prepare("UPDATE challenges SET status = 'paused', updated_at = ? WHERE id = ?").run(now, challengeId);
-      addChallengeEvent(challengeId, "paused");
-    } else if (action === "resume") {
-      if (challenge.status !== "paused") {
-        return { ok: false, status: 409, error: "Only paused challenges can be resumed." };
-      }
-      db.prepare("UPDATE challenges SET status = 'active', updated_at = ? WHERE id = ?").run(now, challengeId);
-      addChallengeEvent(challengeId, "resumed");
-    } else {
-      db.prepare("UPDATE challenge_tiles SET saved_at = NULL WHERE challenge_id = ?").run(challengeId);
-      db.prepare("DELETE FROM challenge_events WHERE challenge_id = ?").run(challengeId);
-      db.prepare(
-        "UPDATE challenges SET status = 'active', completed_at = NULL, updated_at = ? WHERE id = ?",
-      ).run(now, challengeId);
-      addChallengeEvent(challengeId, "reset");
-    }
-    return { ok: true, detail: getChallengeDetail(userId, challengeId)! };
-  });
 
-  return run();
+      if (action === "pause") {
+        if (challenge.status !== "active") {
+          return { ok: false, status: 409, error: "Only active challenges can be paused." };
+        }
+        await q("UPDATE challenges SET status = 'paused', updated_at = $1 WHERE id = $2", [
+          now,
+          challengeId,
+        ]);
+        await addChallengeEvent(q, challengeId, "paused");
+      } else if (action === "resume") {
+        if (challenge.status !== "paused") {
+          return { ok: false, status: 409, error: "Only paused challenges can be resumed." };
+        }
+        await q("UPDATE challenges SET status = 'active', updated_at = $1 WHERE id = $2", [
+          now,
+          challengeId,
+        ]);
+        await addChallengeEvent(q, challengeId, "resumed");
+      } else {
+        await q("UPDATE challenge_tiles SET saved_at = NULL WHERE challenge_id = $1", [challengeId]);
+        await q("DELETE FROM challenge_events WHERE challenge_id = $1", [challengeId]);
+        await q(
+          "UPDATE challenges SET status = 'active', completed_at = NULL, updated_at = $1 WHERE id = $2",
+          [now, challengeId],
+        );
+        await addChallengeEvent(q, challengeId, "reset");
+      }
+      return { ok: true };
+    },
+  );
+
+  if (!outcome.ok) return outcome;
+  if ("deleted" in outcome) return { ok: true, deleted: true };
+  const detail = await getChallengeDetail(userId, challengeId);
+  return { ok: true, detail: detail! };
 }
 
 /* ----------------------------------- goals --------------------------------- */
@@ -854,23 +900,21 @@ function mapGoalEntry(row: GoalEntryRow): GoalEntry {
   };
 }
 
-export function listGoals(userId: string): Goal[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
+export async function listGoals(userId: string): Promise<Goal[]> {
+  const [rows, entries] = await Promise.all([
+    query<GoalRow>(
       `SELECT g.id, g.name, g.target_minor, g.target_date, g.icon, g.color, g.created_at,
               COALESCE((SELECT SUM(e.amount_minor) FROM goal_entries e WHERE e.goal_id = g.id), 0) AS saved_minor
-       FROM goals g WHERE g.user_id = ? ORDER BY g.created_at DESC`,
-    )
-    .all(userId) as GoalRow[];
-
-  const entries = db
-    .prepare(
+       FROM goals g WHERE g.user_id = $1 ORDER BY g.created_at DESC`,
+      [userId],
+    ),
+    query<GoalEntryRow>(
       `SELECT e.id, e.goal_id, e.amount_minor, e.note, e.date, e.created_at
        FROM goal_entries e JOIN goals g ON g.id = e.goal_id
-       WHERE g.user_id = ? ORDER BY e.date DESC, e.created_at DESC, e.id DESC`,
-    )
-    .all(userId) as GoalEntryRow[];
+       WHERE g.user_id = $1 ORDER BY e.date DESC, e.created_at DESC, e.id DESC`,
+      [userId],
+    ),
+  ]);
 
   const byGoal = new Map<string, GoalEntry[]>();
   for (const row of entries) {
@@ -896,8 +940,8 @@ export function listGoals(userId: string): Goal[] {
     .sort((a, b) => Number(a.completed) - Number(b.completed));
 }
 
-export function getGoal(userId: string, goalId: string): Goal | null {
-  return listGoals(userId).find((g) => g.id === goalId) ?? null;
+export async function getGoal(userId: string, goalId: string): Promise<Goal | null> {
+  return (await listGoals(userId)).find((g) => g.id === goalId) ?? null;
 }
 
 export interface GoalInput {
@@ -920,35 +964,44 @@ function validateGoalInput(input: GoalInput): string | null {
   return null;
 }
 
-export function createGoal(userId: string, input: GoalInput): GoalResult {
+export async function createGoal(userId: string, input: GoalInput): Promise<GoalResult> {
   const invalid = validateGoalInput(input);
   if (invalid) return { ok: false, error: invalid };
   const id = newId();
   const now = nowIso();
-  getDb()
-    .prepare(
-      `INSERT INTO goals (id, user_id, name, target_minor, target_date, icon, color, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-    .run(id, userId, input.name.trim(), input.targetMinor, input.targetDate, input.icon, input.color, now, now);
-  return { ok: true, goal: getGoal(userId, id)! };
+  await execute(
+    `INSERT INTO goals (id, user_id, name, target_minor, target_date, icon, color, created_at, updated_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [id, userId, input.name.trim(), input.targetMinor, input.targetDate, input.icon, input.color, now, now],
+  );
+  return { ok: true, goal: (await getGoal(userId, id))! };
 }
 
-export function updateGoal(userId: string, goalId: string, input: GoalInput): GoalResult {
+export async function updateGoal(
+  userId: string,
+  goalId: string,
+  input: GoalInput,
+): Promise<GoalResult> {
   const invalid = validateGoalInput(input);
   if (invalid) return { ok: false, error: invalid };
-  const db = getDb();
-  const existing = db.prepare("SELECT id FROM goals WHERE id = ? AND user_id = ?").get(goalId, userId);
+  const existing = await queryOne<{ id: string }>(
+    "SELECT id FROM goals WHERE id = $1 AND user_id = $2",
+    [goalId, userId],
+  );
   if (!existing) return { ok: false, error: "Goal not found." };
-  db.prepare(
-    "UPDATE goals SET name = ?, target_minor = ?, target_date = ?, icon = ?, color = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-  ).run(input.name.trim(), input.targetMinor, input.targetDate, input.icon, input.color, nowIso(), goalId, userId);
-  return { ok: true, goal: getGoal(userId, goalId)! };
+  await execute(
+    "UPDATE goals SET name = $1, target_minor = $2, target_date = $3, icon = $4, color = $5, updated_at = $6 WHERE id = $7 AND user_id = $8",
+    [input.name.trim(), input.targetMinor, input.targetDate, input.icon, input.color, nowIso(), goalId, userId],
+  );
+  return { ok: true, goal: (await getGoal(userId, goalId))! };
 }
 
-export function deleteGoal(userId: string, goalId: string): boolean {
-  const result = getDb().prepare("DELETE FROM goals WHERE id = ? AND user_id = ?").run(goalId, userId);
-  return result.changes > 0;
+export async function deleteGoal(userId: string, goalId: string): Promise<boolean> {
+  const changes = await execute("DELETE FROM goals WHERE id = $1 AND user_id = $2", [
+    goalId,
+    userId,
+  ]);
+  return changes > 0;
 }
 
 export interface GoalEntryInput {
@@ -958,78 +1011,95 @@ export interface GoalEntryInput {
   date: string;
 }
 
-export function addGoalEntry(userId: string, goalId: string, input: GoalEntryInput): GoalResult {
-  const db = getDb();
-  const goal = db
-    .prepare("SELECT id, target_minor FROM goals WHERE id = ? AND user_id = ?")
-    .get(goalId, userId) as { id: string; target_minor: number } | undefined;
-  if (!goal) return { ok: false, error: "Goal not found." };
-  if (input.amountMinor === 0 || !Number.isInteger(input.amountMinor)) {
-    return { ok: false, error: "Enter a valid amount." };
-  }
+export async function addGoalEntry(
+  userId: string,
+  goalId: string,
+  input: GoalEntryInput,
+): Promise<GoalResult> {
+  const outcome = await withTransaction(
+    async (q): Promise<{ ok: true } | { ok: false; error: string }> => {
+      const goal = (
+        await q<{ id: string; target_minor: number }>(
+          "SELECT id, target_minor FROM goals WHERE id = $1 AND user_id = $2 FOR UPDATE",
+          [goalId, userId],
+        )
+      )[0];
+      if (!goal) return { ok: false, error: "Goal not found." };
+      if (input.amountMinor === 0 || !Number.isInteger(input.amountMinor)) {
+        return { ok: false, error: "Enter a valid amount." };
+      }
 
-  const savedRow = db
-    .prepare("SELECT COALESCE(SUM(amount_minor), 0) AS saved FROM goal_entries WHERE goal_id = ?")
-    .get(goalId) as { saved: number };
-  if (input.amountMinor < 0 && savedRow.saved + input.amountMinor < 0) {
-    return { ok: false, error: "You can't withdraw more than this goal has saved." };
-  }
+      const savedRow = (
+        await q<{ saved: number }>(
+          "SELECT COALESCE(SUM(amount_minor), 0) AS saved FROM goal_entries WHERE goal_id = $1",
+          [goalId],
+        )
+      )[0];
+      if (input.amountMinor < 0 && savedRow.saved + input.amountMinor < 0) {
+        return { ok: false, error: "You can't withdraw more than this goal has saved." };
+      }
 
-  db.prepare(
-    "INSERT INTO goal_entries (id, goal_id, user_id, amount_minor, note, date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-  ).run(newId(), goalId, userId, input.amountMinor, input.note.trim().slice(0, 120), input.date, nowIso());
-  db.prepare("UPDATE goals SET updated_at = ? WHERE id = ?").run(nowIso(), goalId);
-  return { ok: true, goal: getGoal(userId, goalId)! };
+      await q(
+        "INSERT INTO goal_entries (id, goal_id, user_id, amount_minor, note, date, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        [newId(), goalId, userId, input.amountMinor, input.note.trim().slice(0, 120), input.date, nowIso()],
+      );
+      await q("UPDATE goals SET updated_at = $1 WHERE id = $2", [nowIso(), goalId]);
+      return { ok: true };
+    },
+  );
+
+  if (!outcome.ok) return outcome;
+  return { ok: true, goal: (await getGoal(userId, goalId))! };
 }
 
-export function deleteGoalEntry(userId: string, goalId: string, entryId: string): GoalResult {
-  const db = getDb();
-  const entry = db
-    .prepare(
-      `SELECT e.id FROM goal_entries e JOIN goals g ON g.id = e.goal_id
-       WHERE e.id = ? AND e.goal_id = ? AND g.user_id = ?`,
-    )
-    .get(entryId, goalId, userId);
+export async function deleteGoalEntry(
+  userId: string,
+  goalId: string,
+  entryId: string,
+): Promise<GoalResult> {
+  const entry = await queryOne<{ id: string }>(
+    `SELECT e.id FROM goal_entries e JOIN goals g ON g.id = e.goal_id
+     WHERE e.id = $1 AND e.goal_id = $2 AND g.user_id = $3`,
+    [entryId, goalId, userId],
+  );
   if (!entry) return { ok: false, error: "Entry not found." };
-  db.prepare("DELETE FROM goal_entries WHERE id = ?").run(entryId);
-  return { ok: true, goal: getGoal(userId, goalId)! };
+  await execute("DELETE FROM goal_entries WHERE id = $1", [entryId]);
+  return { ok: true, goal: (await getGoal(userId, goalId))! };
 }
 
 /* --------------------------------- analytics -------------------------------- */
 
-export function getAnalytics(
+export async function getAnalytics(
   userId: string,
   currency: string,
   months: 6 | 12 = 6,
   now: Date = new Date(),
-): AnalyticsData {
-  const db = getDb();
+): Promise<AnalyticsData> {
   const endMonth = monthKeyFromDate(now);
   const monthKeys = lastNMonths(months, endMonth);
-  const series = getMonthlySeries(userId, monthKeys);
+
+  const currentMonthRange = monthRange(endMonth);
+  const previousMonthRange = monthRange(addMonthsToKey(endMonth, -1));
+
+  const [series, countRows, curBreakdown, prevBreakdown, budget] = await Promise.all([
+    getMonthlySeries(userId, monthKeys),
+    query<{ month: string; type: TxType; count: number }>(
+      `SELECT substr(date, 1, 7) AS month, type, COUNT(*) AS count
+       FROM transactions WHERE user_id = $1 AND date >= $2 AND date <= $3
+       GROUP BY substr(date, 1, 7), type`,
+      [userId, monthRange(monthKeys[0]).from, monthRange(endMonth).to],
+    ),
+    getCategoryBreakdown(userId, currentMonthRange.from, currentMonthRange.to, "expense"),
+    getCategoryBreakdown(userId, previousMonthRange.from, previousMonthRange.to, "expense"),
+    getBudgetView(userId, endMonth),
+  ]);
 
   const currentPoint = series[series.length - 1];
   const previousPoint = series[series.length - 2] ?? { month: "", incomeMinor: 0, expenseMinor: 0, netMinor: 0 };
 
-  const countRows = db
-    .prepare(
-      `SELECT substr(date, 1, 7) AS month, type, COUNT(*) AS count
-       FROM transactions WHERE user_id = ? AND date >= ? AND date <= ?
-       GROUP BY substr(date, 1, 7), type`,
-    )
-    .all(userId, monthRange(monthKeys[0]).from, monthRange(endMonth).to) as {
-    month: string;
-    type: TxType;
-    count: number;
-  }[];
-
   const countFor = (month: string, type: TxType): number =>
     countRows.find((r) => r.month === month && r.type === type)?.count ?? 0;
 
-  const currentMonthRange = monthRange(endMonth);
-  const prevMonthRange = monthRange(previousPoint.month || addMonthsToKey(endMonth, -1));
-  const curBreakdown = getCategoryBreakdown(userId, currentMonthRange.from, currentMonthRange.to, "expense");
-  const prevBreakdown = getCategoryBreakdown(userId, prevMonthRange.from, prevMonthRange.to, "expense");
   const prevMap = new Map(prevBreakdown.map((c) => [c.categoryId, c]));
 
   const union = new Map<string, { categoryId: string; name: string; icon: string; cur: CategoryBreakdownItem | null; prev: number }>();
@@ -1083,7 +1153,6 @@ export function getAnalytics(
   const avgDailyExpenseMinor =
     current.expenseCount > 0 ? Math.round(currentPoint.expenseMinor / dayOfMonth) : null;
 
-  const budget = getBudgetView(userId, endMonth);
   const fmt = (minor: number) => formatMoney(minor, currency);
 
   const insights = buildInsights({
@@ -1153,20 +1222,28 @@ export interface DashboardData {
   openChallengeCount: number;
 }
 
-export function getDashboardData(user: User, from: string, to: string, now: Date = new Date()): DashboardData {
+export async function getDashboardData(
+  user: User,
+  from: string,
+  to: string,
+  now: Date = new Date(),
+): Promise<DashboardData> {
   const currentMonth = monthKeyFromDate(now);
   const currentRange = monthRange(currentMonth);
   const seriesMonths = lastNMonths(6, monthKeyOf(to));
 
-  const summary = getTotals(user.id, from, to);
-  const balance = getTotals(user.id);
-  const series = getMonthlySeries(user.id, seriesMonths);
-  const breakdown = getCategoryBreakdown(user.id, from, to, "expense");
-  const recent = getRecentTransactions(user.id, 6);
-  const budget = getBudgetView(user.id, currentMonth);
+  const [summary, balance, series, breakdown, recent, budget, monthTotals, allChallenges] =
+    await Promise.all([
+      getTotals(user.id, from, to),
+      getTotals(user.id),
+      getMonthlySeries(user.id, seriesMonths),
+      getCategoryBreakdown(user.id, from, to, "expense"),
+      getRecentTransactions(user.id, 6),
+      getBudgetView(user.id, currentMonth),
+      getTotals(user.id, currentRange.from, currentRange.to),
+      listChallenges(user.id),
+    ]);
   const alert = getBudgetAlert(user, budget, now);
-  const monthTotals = getTotals(user.id, currentRange.from, currentRange.to);
-  const allChallenges = listChallenges(user.id);
   const openChallenges = allChallenges.filter((c) => c.status !== "completed");
 
   return {
@@ -1209,18 +1286,11 @@ export interface ChallengeHistoryItem {
 }
 
 /** Most recent milestone events across all of a user's savings challenges. */
-export function getChallengeHistory(userId: string, limit = 12): ChallengeHistoryItem[] {
-  const rows = getDb()
-    .prepare(
-      `SELECT e.id, e.challenge_id, ch.name AS challenge_name, ch.theme, e.action,
-              e.amount_minor, e.tile_position, e.created_at
-       FROM challenge_events e
-       JOIN challenges ch ON ch.id = e.challenge_id
-       WHERE ch.user_id = ?
-       ORDER BY e.created_at DESC, e.rowid DESC
-       LIMIT ?`,
-    )
-    .all(userId, Math.min(Math.max(limit, 1), 50)) as {
+export async function getChallengeHistory(
+  userId: string,
+  limit = 12,
+): Promise<ChallengeHistoryItem[]> {
+  const rows = await query<{
     id: string;
     challenge_id: string;
     challenge_name: string;
@@ -1229,7 +1299,16 @@ export function getChallengeHistory(userId: string, limit = 12): ChallengeHistor
     amount_minor: number;
     tile_position: number | null;
     created_at: string;
-  }[];
+  }>(
+    `SELECT e.id, e.challenge_id, ch.name AS challenge_name, ch.theme, e.action,
+            e.amount_minor, e.tile_position, e.created_at
+     FROM challenge_events e
+     JOIN challenges ch ON ch.id = e.challenge_id
+     WHERE ch.user_id = $1
+     ORDER BY e.created_at DESC, e.id DESC
+     LIMIT $2`,
+    [userId, Math.min(Math.max(limit, 1), 50)],
+  );
   return rows.map((r) => ({
     id: r.id,
     challengeId: r.challenge_id,
@@ -1244,33 +1323,35 @@ export function getChallengeHistory(userId: string, limit = 12): ChallengeHistor
 }
 
 /** Total marked as saved across every savings challenge. */
-export function getSavingsSummary(userId: string): {
+export async function getSavingsSummary(userId: string): Promise<{
   totalSavedMinor: number;
   tilesSaved: number;
   tilesTotal: number;
   activeCount: number;
   completedCount: number;
-} {
-  const row = getDb()
-    .prepare(
+}> {
+  const [row, statusRows] = await Promise.all([
+    queryOne<{ saved: number; tiles_saved: number; tiles_total: number }>(
       `SELECT
          COALESCE(SUM(CASE WHEN t.saved_at IS NOT NULL THEN t.amount_minor ELSE 0 END), 0) AS saved,
          COALESCE(SUM(CASE WHEN t.saved_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS tiles_saved,
          COUNT(t.id) AS tiles_total
        FROM challenge_tiles t JOIN challenges ch ON ch.id = t.challenge_id
-       WHERE ch.user_id = ?`,
-    )
-    .get(userId) as { saved: number; tiles_saved: number; tiles_total: number };
-  const statusRows = getDb()
-    .prepare("SELECT status, COUNT(*) AS count FROM challenges WHERE user_id = ? GROUP BY status")
-    .all(userId) as { status: string; count: number }[];
+       WHERE ch.user_id = $1`,
+      [userId],
+    ),
+    query<{ status: string; count: number }>(
+      "SELECT status, COUNT(*) AS count FROM challenges WHERE user_id = $1 GROUP BY status",
+      [userId],
+    ),
+  ]);
   const active = statusRows.find((r) => r.status === "active")?.count ?? 0;
   const paused = statusRows.find((r) => r.status === "paused")?.count ?? 0;
   const completed = statusRows.find((r) => r.status === "completed")?.count ?? 0;
   return {
-    totalSavedMinor: row.saved,
-    tilesSaved: row.tiles_saved,
-    tilesTotal: row.tiles_total,
+    totalSavedMinor: row?.saved ?? 0,
+    tilesSaved: row?.tiles_saved ?? 0,
+    tilesTotal: row?.tiles_total ?? 0,
     activeCount: active + paused,
     completedCount: completed,
   };

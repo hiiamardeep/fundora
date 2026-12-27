@@ -12,6 +12,7 @@ export interface User {
   notify80: boolean;
   notify100: boolean;
   isDemo: boolean;
+  hasPassword: boolean;
   createdAt: string;
 }
 

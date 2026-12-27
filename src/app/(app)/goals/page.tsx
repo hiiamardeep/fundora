@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Savings Goals" };
 
 export default async function GoalsPage() {
   const user = await requireUser();
-  const goals = listGoals(user.id);
+  const goals = await listGoals(user.id);
   const currency = user.currency;
 
   const open = goals.filter((g) => !g.completed);

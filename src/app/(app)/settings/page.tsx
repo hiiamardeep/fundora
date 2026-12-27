@@ -8,11 +8,14 @@ export const metadata: Metadata = { title: "Settings" };
 
 export default async function SettingsPage() {
   const user = await requireUser();
-  const categories = getCategories(user.id);
+  const categories = await getCategories(user.id);
+  const counts = await Promise.all(
+    categories.map((category) => getCategoryUsageCount(user.id, category.id)),
+  );
   const usage: Record<string, number> = {};
-  for (const category of categories) {
-    usage[category.id] = getCategoryUsageCount(user.id, category.id);
-  }
+  categories.forEach((category, index) => {
+    usage[category.id] = counts[index];
+  });
 
   return (
     <div className="animate-rise-in">

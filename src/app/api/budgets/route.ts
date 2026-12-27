@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const month = searchParams.get("month") ?? "";
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return jsonError("Choose a valid month.");
-  return Response.json({ ok: true, budget: getBudgetView(auth.user.id, month) });
+  return Response.json({ ok: true, budget: await getBudgetView(auth.user.id, month) });
 }
 
 export async function PUT(req: Request) {
@@ -32,7 +32,7 @@ export async function PUT(req: Request) {
     if (limit.minor > 0) categories.push({ categoryId: item.categoryId, limitMinor: limit.minor });
   }
 
-  const result = saveBudget(auth.user.id, {
+  const result = await saveBudget(auth.user.id, {
     month: data.month,
     overallLimitMinor: overall.minor,
     savingsTargetMinor: savings.minor,

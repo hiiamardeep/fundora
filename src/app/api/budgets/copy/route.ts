@@ -9,7 +9,7 @@ export async function POST(req: Request) {
   const parsed = await parseBody(req, budgetCopySchema);
   if (!parsed.ok) return parsed.response;
 
-  const result = copyBudgetFromPrevious(auth.user.id, parsed.data.month);
+  const result = await copyBudgetFromPrevious(auth.user.id, parsed.data.month);
   if (!result.ok) return jsonError(result.error, 404);
   return jsonOk({ budget: result.budget });
 }
