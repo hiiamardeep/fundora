@@ -1,0 +1,23 @@
+import { AppShell } from "@/components/shell/AppShell";
+import { requireUser } from "@/lib/auth";
+import { getCategories } from "@/lib/queries";
+
+export default async function AppLayout({ children }: { children: React.ReactNode }) {
+  const user = await requireUser();
+  const categories = getCategories(user.id);
+
+  return (
+    <AppShell
+      user={{
+        name: user.name,
+        email: user.email,
+        currency: user.currency,
+        theme: user.theme,
+        isDemo: user.isDemo,
+      }}
+      categories={categories}
+    >
+      {children}
+    </AppShell>
+  );
+}
