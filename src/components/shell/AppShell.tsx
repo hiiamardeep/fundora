@@ -25,8 +25,10 @@ import { apiFetch } from "@/lib/client";
 import { cn } from "@/lib/cn";
 import { applyThemePreference } from "@/lib/theme";
 import type { Category, ThemePreference } from "@/lib/types";
+import { PwaInstallProvider } from "@/components/pwa/PwaInstallProvider";
 
 export interface ShellUser {
+  id: string;
   name: string;
   email: string;
   currency: string;
@@ -320,7 +322,9 @@ export function AppShell({
 }) {
   return (
     <TransactionModalProvider categories={categories} currency={user.currency}>
-      <ShellFrame user={user}>{children}</ShellFrame>
+      <PwaInstallProvider userId={user.id}>
+        <ShellFrame user={user}>{children}</ShellFrame>
+      </PwaInstallProvider>
     </TransactionModalProvider>
   );
 }

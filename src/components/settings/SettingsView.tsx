@@ -34,6 +34,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Panel } from "@/components/ui/Panel";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/providers/ToastProvider";
+import { PwaInstallSettings } from "@/components/pwa/PwaInstallProvider";
 import { apiFetch, errorMessage } from "@/lib/client";
 import { CATEGORY_ICON_OPTIONS } from "@/lib/catalog";
 import { cn } from "@/lib/cn";
@@ -1187,6 +1188,7 @@ export function SettingsView({
         className="sticky top-[60px] z-20 -mx-4 flex flex-wrap gap-1.5 border-y border-line bg-bg/88 px-4 py-2 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:flex-nowrap lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none"
       >
         <AnchorPill href="#profile">Profile</AnchorPill>
+        <AnchorPill href="#install">Install app</AnchorPill>
         <AnchorPill href="#appearance">Appearance</AnchorPill>
         <AnchorPill href="#currency">Currency</AnchorPill>
         <AnchorPill href="#notifications">Notifications</AnchorPill>
@@ -1216,6 +1218,9 @@ export function SettingsView({
         </div>
 
         <div className="space-y-4 lg:col-span-5">
+          <div id="install" className="scroll-mt-[124px] lg:scroll-mt-24">
+            <PwaInstallSettings />
+          </div>
           <div id="data" className="scroll-mt-[124px] lg:scroll-mt-24">
             <DataSection user={user} />
           </div>

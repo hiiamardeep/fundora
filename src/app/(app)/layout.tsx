@@ -9,6 +9,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <AppShell
       user={{
+        id: user.id,
         name: user.name,
         email: user.email,
         currency: user.currency,
