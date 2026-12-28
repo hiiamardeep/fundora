@@ -15,6 +15,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         currency: user.currency,
         theme: user.theme,
         isDemo: user.isDemo,
+        isAdmin: user.isAdmin,
       }}
       categories={categories}
     >

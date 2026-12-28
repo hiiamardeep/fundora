@@ -115,10 +115,11 @@ src/
   app/
     (auth)/            login, register
     (app)/             dashboard, transactions, income, expenses, budgets,
-                       savings, savings/[id], goals, reports, settings
+                       savings, savings/[id], goals, reports, settings, admin
     api/               REST route handlers (auth, transactions, categories,
                        budgets, challenges, goals, settings, account, export)
-  components/          UI primitives, shell/navigation, and feature views
+  components/          UI primitives, shell/navigation, feature views, and
+                       the playful cold-start animation
   lib/
     db.ts              Neon Postgres pool, query helpers, transactions, auto schema
     auth.ts            sessions, cookies, password checks, Google account linking
@@ -135,6 +136,18 @@ src/
 ## Design
 
 Fundora uses a calm forest-and-mint visual system: a deep green desktop rail, a floating mobile tab bar with a central quick-add button, soft rounded cards, Sora display numerals and Inter body text. Light and dark themes share the same semantic colour tokens, charts are custom CSS/SVG, and motion respects `prefers-reduced-motion`. Every page is laid out mobile-first with full-width touch targets and compact filter/editor rows.
+
+## Admin access
+
+Set `ADMIN_EMAILS` (comma-separated, case-insensitive) in Render → Environment to grant `/admin` access to those email addresses — for example `ADMIN_EMAILS=you@example.com`. Only listed emails see the Admin link in the sidebar/top bar and can open the admin dashboard; everyone else is redirected to `/dashboard`. `ADMIN_EMAIL` is accepted as a single-email fallback.
+
+## Cold starts on Render's hobby plan
+
+Render free web services spin down after inactivity, so the first request can take a while. Fundora handles this in three layers:
+
+- A client heartbeat pings `/api/health` every 4 minutes while a tab is open (and immediately when returning to the tab).
+- `.github/workflows/keep-awake.yml` pings `/api/health` every 10 minutes even when nobody has the app open (optionally override the URL with the repository variable `FUNDORA_URL`).
+- If a navigation or slow transition still takes more than ~1 second, a minimal animated "waking up" card appears with three playful illustrations and rotating status lines until the page is ready.
 
 ## Notes
 

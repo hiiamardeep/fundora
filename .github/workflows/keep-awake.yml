@@ -1,0 +1,18 @@
+name: Keep Fundora awake
+
+# Render's hobby plan spins down after ~15 minutes of inactivity. A light ping
+# every 10 minutes keeps the first visit instant while the playful cold-start
+# animation covers any remaining hiccup.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping health endpoint
+        run: |
+          URL="${{ vars.FUNDORA_URL || 'https://fundora-x31v.onrender.com' }}"
+          curl --fail --silent --show-error --max-time 25 "$URL/api/health" || true

@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Sora } from "next/font/google";
 import { ToastProvider } from "@/components/providers/ToastProvider";
+import { WakeGuard } from "@/components/cold-start/WakeGuard";
 import "./globals.css";
 
 const inter = Inter({
@@ -47,7 +48,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body className="min-h-full antialiased">
-        <ToastProvider>{children}</ToastProvider>
+        <ToastProvider>
+          <WakeGuard />
+          {children}
+        </ToastProvider>
       </body>
     </html>
   );

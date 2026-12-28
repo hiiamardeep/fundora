@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="A tiny hamster pushing a big coin in an exercise wheel">
+  <circle cx="120" cy="122" r="96" fill="#e8f3ec"/>
+  <circle cx="120" cy="122" r="96" fill="none" stroke="#cbe3d6" stroke-width="2"/>
+  <ellipse cx="120" cy="194" rx="72" ry="10" fill="#0b3a2c" opacity="0.10"/>
+  <!-- wheel -->
+  <circle cx="120" cy="132" r="60" fill="none" stroke="#0b3a2c" stroke-width="7"/>
+  <circle cx="120" cy="132" r="50" fill="none" stroke="#9fd0b8" stroke-width="2" stroke-dasharray="4 9"/>
+  <g stroke="#0b3a2c" stroke-width="2.4" stroke-linecap="round" opacity="0.65">
+    <path d="M120 72v16M120 176v16M60 132h16M164 132h16M78 90l11 11M151 163l11 11M162 90l-11 11M89 163l-11 11"/>
+  </g>
+  <rect x="114" y="188" width="12" height="10" rx="4" fill="#0b3a2c"/>
+  <!-- big gold coin -->
+  <circle cx="154" cy="128" r="25" fill="#f2c46b" stroke="#d9a445" stroke-width="3"/>
+  <circle cx="154" cy="128" r="17" fill="none" stroke="#d9a445" stroke-width="2"/>
+  <path d="M154 118v20M149 122h8a4 4 0 0 1 0 8h-8" fill="none" stroke="#a87826" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- hamster body -->
+  <ellipse cx="95" cy="144" rx="30" ry="25" fill="#16a873"/>
+  <ellipse cx="95" cy="150" rx="21" ry="15" fill="#f7e6c4"/>
+  <!-- ear -->
+  <circle cx="82" cy="118" r="9" fill="#0e8b5f"/>
+  <circle cx="82" cy="118" r="4.5" fill="#f2c46b"/>
+  <!-- face -->
+  <circle cx="80" cy="137" r="2.8" fill="#0b3a2c"/>
+  <circle cx="96" cy="136" r="2.8" fill="#0b3a2c"/>
+  <circle cx="88" cy="144" r="2.6" fill="#0b3a2c"/>
+  <path d="M84 150q4 4 8 0" fill="none" stroke="#0b3a2c" stroke-width="2" stroke-linecap="round"/>
+  <!-- little arms pushing -->
+  <path d="M116 140l18-4" fill="none" stroke="#0e8b5f" stroke-width="7" stroke-linecap="round"/>
+  <!-- feet -->
+  <ellipse cx="82" cy="168" rx="9" ry="5" fill="#f2c46b"/>
+  <ellipse cx="105" cy="168" rx="9" ry="5" fill="#f2c46b"/>
+  <!-- effort marks -->
+  <path d="M66 112l-6-6M58 124h-8M70 102l-2-8" fill="none" stroke="#0b3a2c" stroke-width="2.6" stroke-linecap="round" opacity="0.5"/>
+</svg>

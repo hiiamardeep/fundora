@@ -12,6 +12,7 @@ import {
   PiggyBank,
   Plus,
   Settings,
+  Shield,
   Target,
   TrendingDown,
   TrendingUp,
@@ -34,6 +35,7 @@ export interface ShellUser {
   currency: string;
   theme: ThemePreference;
   isDemo: boolean;
+  isAdmin: boolean;
 }
 
 interface NavItem {
@@ -94,6 +96,7 @@ function SidebarContent({ user }: { user: ShellUser }) {
   }
 
   const settingsActive = isActive(pathname, "/settings");
+  const adminActive = isActive(pathname, "/admin");
 
   return (
     <div className="flex h-full flex-col">
@@ -110,7 +113,7 @@ function SidebarContent({ user }: { user: ShellUser }) {
         Add transaction
       </button>
 
-      <nav aria-label="Main navigation" className="mt-6 min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+      <nav aria-label="Main navigation" className="mt-6 min-h-0 flex-1 space-y-5 pr-1 lg:overflow-y-auto">
         {NAV_GROUPS.map((group) => (
           <div key={group.label}>
             <p className="px-3 pb-2 text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted">
@@ -149,6 +152,19 @@ function SidebarContent({ user }: { user: ShellUser }) {
       </nav>
 
       <div className="mt-4 space-y-2 border-t border-line pt-4">
+        {user.isAdmin && (
+          <Link
+            href="/admin"
+            aria-current={adminActive ? "page" : undefined}
+            className={cn(
+              "group flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13.5px] font-semibold transition-colors",
+              adminActive ? "bg-accent-soft text-accent-ink" : "text-ink-2 hover:bg-surface-2 hover:text-ink",
+            )}
+          >
+            <Shield size={17} strokeWidth={adminActive ? 2.2 : 1.9} className={adminActive ? "text-accent" : "text-muted transition-colors group-hover:text-ink-2"} aria-hidden="true" />
+            Admin
+          </Link>
+        )}
         <Link
           href="/settings"
           aria-current={settingsActive ? "page" : undefined}
@@ -204,6 +220,16 @@ function MobileTopBar({ user }: { user: ShellUser }) {
     <header className="sticky top-0 z-30 flex h-[60px] items-center justify-between border-b border-line/70 bg-bg/80 px-4 backdrop-blur-xl lg:hidden">
       <Logo size="sm" href="/dashboard" />
       <div className="flex items-center gap-1.5">
+        {user.isAdmin && (
+          <Link
+            href="/admin"
+            aria-label="Open admin panel"
+            title="Admin"
+            className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-line bg-surface text-ink-2 transition hover:bg-surface-2 hover:text-ink"
+          >
+            <Shield size={17} aria-hidden="true" />
+          </Link>
+        )}
         <ThemeToggle
           initialTheme={user.theme}
           className="flex h-9 w-9 items-center justify-center rounded-[10px] border border-line bg-surface text-ink-2 transition hover:bg-surface-2 hover:text-ink"

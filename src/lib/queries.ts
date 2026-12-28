@@ -1356,3 +1356,156 @@ export async function getSavingsSummary(userId: string): Promise<{
     completedCount: completed,
   };
 }
+
+
+/* ----------------------------------- admin --------------------------------- */
+
+export interface AdminOverview {
+  totalUsers: number;
+  demoUsers: number;
+  realUsers: number;
+  googleUsers: number;
+  activeSessions: number;
+  totalTransactions: number;
+  totalChallenges: number;
+  completedChallenges: number;
+  totalGoals: number;
+  usersLast7Days: number;
+  transactionsLast7Days: number;
+}
+
+export interface AdminUserRow {
+  id: string;
+  name: string;
+  email: string;
+  currency: string;
+  isDemo: boolean;
+  hasGoogle: boolean;
+  hasPassword: boolean;
+  createdAt: string;
+  txCount: number;
+  challengeCount: number;
+  goalCount: number;
+  lastActivity: string | null;
+}
+
+export async function getAdminOverview(): Promise<AdminOverview> {
+  const [users, sessions, tx, challenges, goals, recentUsers, recentTx] = await Promise.all([
+    queryOne<{ total: number; demo: number; google: number; real_users: number }>(
+      `SELECT
+        COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE is_demo = 1)::int AS demo,
+        COUNT(*) FILTER (WHERE google_sub IS NOT NULL)::int AS google,
+        COUNT(*) FILTER (WHERE is_demo = 0)::int AS real_users
+      FROM users`,
+    ),
+    queryOne<{ count: number }>(`SELECT COUNT(*)::int AS count FROM sessions WHERE expires_at > $1`, [Date.now()]),
+    queryOne<{ count: number }>(`SELECT COUNT(*)::int AS count FROM transactions`),
+    queryOne<{ total: number; completed: number }>(
+      `SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE status = 'completed')::int AS completed FROM challenges`,
+    ),
+    queryOne<{ count: number }>(`SELECT COUNT(*)::int AS count FROM goals`),
+    queryOne<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM users WHERE created_at >= $1`,
+      [new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()],
+    ),
+    queryOne<{ count: number }>(
+      `SELECT COUNT(*)::int AS count FROM transactions WHERE created_at >= $1`,
+      [new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()],
+    ),
+  ]);
+  return {
+    totalUsers: users?.total ?? 0,
+    demoUsers: users?.demo ?? 0,
+    realUsers: users?.real_users ?? 0,
+    googleUsers: users?.google ?? 0,
+    activeSessions: sessions?.count ?? 0,
+    totalTransactions: tx?.count ?? 0,
+    totalChallenges: challenges?.total ?? 0,
+    completedChallenges: challenges?.completed ?? 0,
+    totalGoals: goals?.count ?? 0,
+    usersLast7Days: recentUsers?.count ?? 0,
+    transactionsLast7Days: recentTx?.count ?? 0,
+  };
+}
+
+export interface AdminDailyPoint {
+  date: string;
+  transactions: number;
+  newUsers: number;
+}
+
+export async function getAdminDailyActivity(days = 7): Promise<AdminDailyPoint[]> {
+  const from = new Date(Date.now() - (days - 1) * 24 * 60 * 60 * 1000);
+  const start = from.toISOString().slice(0, 10);
+  const [txRows, userRows] = await Promise.all([
+    query<{ day: string; count: number }>(
+      `SELECT LEFT(created_at, 10) AS day, COUNT(*)::int AS count
+       FROM transactions
+       WHERE created_at >= $1
+       GROUP BY LEFT(created_at, 10)`,
+      [start],
+    ),
+    query<{ day: string; count: number }>(
+      `SELECT LEFT(created_at, 10) AS day, COUNT(*)::int AS count
+       FROM users
+       WHERE created_at >= $1
+       GROUP BY LEFT(created_at, 10)`,
+      [start],
+    ),
+  ]);
+  const txByDay = new Map(txRows.map((r) => [r.day, r.count]));
+  const usersByDay = new Map(userRows.map((r) => [r.day, r.count]));
+  return Array.from({ length: days }, (_, index) => {
+    const date = new Date(from.getTime() + index * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    return {
+      date,
+      transactions: txByDay.get(date) ?? 0,
+      newUsers: usersByDay.get(date) ?? 0,
+    };
+  });
+}
+
+export async function listAdminUsers(limit = 100, search = ""): Promise<AdminUserRow[]> {
+  const q = search.trim().toLowerCase();
+  const params: SqlParam[] = [limit];
+  let where = "";
+  if (q) {
+    params.push(`%${escapeLike(q)}%`);
+    where = `WHERE u.name ILIKE $${params.length} ESCAPE '\\' OR u.email ILIKE $${params.length} ESCAPE '\\'`;
+  }
+  const rows = await query<{
+    id: string; name: string; email: string; currency: string; is_demo: number; google_sub: string | null;
+    password_hash: string; created_at: string; tx_count: number; challenge_count: number; goal_count: number; last_activity: string | null;
+  }>(
+    `SELECT
+      u.id, u.name, u.email, u.currency, u.is_demo, u.google_sub, u.password_hash, u.created_at,
+      (SELECT COUNT(*)::int FROM transactions t WHERE t.user_id = u.id) AS tx_count,
+      (SELECT COUNT(*)::int FROM challenges c WHERE c.user_id = u.id) AS challenge_count,
+      (SELECT COUNT(*)::int FROM goals g WHERE g.user_id = u.id) AS goal_count,
+      (SELECT MAX(created_at) FROM (
+        SELECT created_at FROM transactions t WHERE t.user_id = u.id
+        UNION ALL SELECT created_at FROM challenges c WHERE c.user_id = u.id
+        UNION ALL SELECT created_at FROM goals g WHERE g.user_id = u.id
+      ) a) AS last_activity
+    FROM users u
+    ${where}
+    ORDER BY u.created_at DESC
+    LIMIT $1`,
+    params,
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    currency: row.currency,
+    isDemo: !!row.is_demo,
+    hasGoogle: !!row.google_sub,
+    hasPassword: row.password_hash.length > 0,
+    createdAt: row.created_at,
+    txCount: row.tx_count ?? 0,
+    challengeCount: row.challenge_count ?? 0,
+    goalCount: row.goal_count ?? 0,
+    lastActivity: row.last_activity,
+  }));
+}

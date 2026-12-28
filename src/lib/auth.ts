@@ -33,6 +33,19 @@ interface UserRow {
   created_at: string;
 }
 
+export function getAdminEmails(): string[] {
+  const raw = process.env.ADMIN_EMAILS || process.env.ADMIN_EMAIL || "";
+  return raw
+    .split(",")
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export function isAdminEmail(email: string): boolean {
+  const admins = getAdminEmails();
+  return admins.includes(email.trim().toLowerCase());
+}
+
 export function mapUser(row: UserRow): User {
   const theme: ThemePreference =
     row.theme === "light" || row.theme === "dark" ? row.theme : "system";
@@ -47,6 +60,7 @@ export function mapUser(row: UserRow): User {
     notify100: !!row.notify_100,
     isDemo: !!row.is_demo,
     hasPassword: row.password_hash.length > 0,
+    isAdmin: isAdminEmail(row.email),
     createdAt: row.created_at,
   };
 }
@@ -131,6 +145,12 @@ export async function getSessionUser(): Promise<User | null> {
 export async function requireUser(): Promise<User> {
   const user = await getSessionUser();
   if (!user) redirect("/login");
+  return user;
+}
+
+export async function requireAdmin(): Promise<User> {
+  const user = await requireUser();
+  if (!user.isAdmin) redirect("/dashboard");
   return user;
 }
 

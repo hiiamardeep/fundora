@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="A cozy little server taking a nap with a mug">
+  <circle cx="120" cy="122" r="96" fill="#e8f3ec"/>
+  <circle cx="120" cy="122" r="96" fill="none" stroke="#cbe3d6" stroke-width="2"/>
+  <ellipse cx="120" cy="192" rx="70" ry="10" fill="#0b3a2c" opacity="0.10"/>
+  <!-- server body -->
+  <rect x="64" y="84" width="112" height="98" rx="20" fill="#0b3a2c"/>
+  <rect x="74" y="94" width="92" height="78" rx="13" fill="#124b39"/>
+  <!-- rack slots -->
+  <rect x="86" y="106" width="68" height="12" rx="6" fill="#1d6650"/>
+  <rect x="86" y="124" width="68" height="12" rx="6" fill="#1d6650"/>
+  <!-- sleepy eyes -->
+  <path d="M92 152q8 7 16 0" fill="none" stroke="#f3f5f1" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M130 152q8 7 16 0" fill="none" stroke="#f3f5f1" stroke-width="3.2" stroke-linecap="round"/>
+  <!-- yawn mouth -->
+  <ellipse cx="119" cy="165" rx="6" ry="8" fill="#f3f5f1"/>
+  <!-- status light -->
+  <circle cx="144" cy="112" r="3" fill="#f2c46b"/>
+  <circle cx="144" cy="130" r="3" fill="#22bd84"/>
+  <!-- blanket -->
+  <path d="M62 164q30-10 58 0t58 0v18a14 14 0 0 1-14 14H76a14 14 0 0 1-14-14z" fill="#16a873"/>
+  <path d="M62 164q30-10 58 0t58 0" fill="none" stroke="#f2c46b" stroke-width="4" stroke-linecap="round"/>
+  <!-- steam from mug -->
+  <path d="M182 128c-5-6 5-10 0-17" fill="none" stroke="#8fbfa8" stroke-width="3" stroke-linecap="round"/>
+  <!-- mug -->
+  <rect x="170" y="134" width="26" height="30" rx="8" fill="#f2c46b"/>
+  <path d="M196 141h6a6 6 0 0 1 0 12h-6" fill="none" stroke="#f2c46b" stroke-width="4" stroke-linecap="round"/>
+  <!-- zzz -->
+  <path d="M168 76h10l-10 11h10" fill="none" stroke="#0b3a2c" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" opacity="0.55"/>
+  <path d="M184 60h7l-7 8h7" fill="none" stroke="#0b3a2c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity="0.35"/>
+</svg>

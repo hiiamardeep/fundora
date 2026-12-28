@@ -530,6 +530,27 @@
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 
+@keyframes coldFloat {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-8px) rotate(2deg); }
+}
+
+@keyframes coldSweep {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(280%); }
+}
+
+.animate-cold-float { animation: coldFloat 3.2s ease-in-out infinite; }
+.cold-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 38%;
+  border-radius: 999px;
+  background: var(--accent);
+  animation: coldSweep 1.9s ease-in-out infinite;
+}
+
 .animate-fade-in { animation: fadeIn 0.25s ease both; }
 .animate-overlay-in { animation: overlayIn 0.2s ease both; }
 .animate-modal-in { animation: modalIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both; }

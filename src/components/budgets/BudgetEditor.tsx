@@ -351,55 +351,61 @@ export function BudgetEditor({
                 const hasLimit = budgetCat !== undefined && budgetCat.limitMinor > 0;
                 const labelId = `limit-label-${category.id}`;
                 return (
-                  <li key={category.id} className="flex items-center gap-2.5 py-3 first:pt-0 last:pb-0 sm:gap-3">
-                    <span className="icon-badge h-9 w-9 shrink-0 bg-surface-2 text-ink-2">
-                      <CategoryIcon icon={category.icon} size={17} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p id={labelId} className="truncate text-[13.5px] font-bold text-ink">
-                        {category.name}
-                      </p>
-                      <p className="mt-0.5 truncate text-[11.5px] text-muted sm:text-[12px]">
-                        Spent {formatMoney(spent, currency)} this month
-                        {hasLimit && (
-                          <>
-                            {" "}·{" "}
-                            <span className={budgetCat.over && budgetCat.pct > 100 ? "font-semibold text-danger" : "font-semibold text-ink-2"}>
-                              {budgetCat.remainingMinor < 0
-                                ? `${formatMoney(Math.abs(budgetCat.remainingMinor), currency)} over`
-                                : `${formatMoney(budgetCat.remainingMinor, currency)} left`}
-                            </span>
-                          </>
-                        )}
-                      </p>
-                      {hasLimit && (
-                        <div className="mt-1.5 max-w-[260px]">
-                          <ProgressBar
-                            value={clampPct(budgetCat.pct)}
-                            tone={budgetCat.pct > 100 ? "danger" : budgetCat.pct >= 80 ? "warning" : "accent"}
-                            height="xs"
-                            label={`${category.name} limit used`}
-                          />
+                  <li key={category.id} className="py-3 first:pt-0 last:pb-0">
+                    <div className="flex items-start gap-2.5 sm:gap-3">
+                      <span className="icon-badge mt-0.5 h-9 w-9 shrink-0 bg-surface-2 text-ink-2">
+                        <CategoryIcon icon={category.icon} size={17} />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+                          <div className="min-w-0">
+                            <p id={labelId} className="truncate text-[13.5px] font-bold text-ink">
+                              {category.name}
+                            </p>
+                            <p className="mt-0.5 text-[11.5px] leading-relaxed text-muted sm:text-[12px]">
+                              Spent {formatMoney(spent, currency)} this month
+                              {hasLimit && (
+                                <>
+                                  {" "}·{" "}
+                                  <span className={budgetCat.over && budgetCat.pct > 100 ? "font-semibold text-danger" : "font-semibold text-ink-2"}>
+                                    {budgetCat.remainingMinor < 0
+                                      ? `${formatMoney(Math.abs(budgetCat.remainingMinor), currency)} over`
+                                      : `${formatMoney(budgetCat.remainingMinor, currency)} left`}
+                                  </span>
+                                </>
+                              )}
+                            </p>
+                          </div>
+                          <div className="w-full max-w-[180px] shrink-0 sm:w-[150px] sm:max-w-none">
+                            <label htmlFor={`limit-${category.id}`} className="sr-only">
+                              Monthly limit for {category.name}
+                            </label>
+                            <CurrencyInput
+                              id={`limit-${category.id}`}
+                              labelledBy={labelId}
+                              value={limits[category.id] ?? ""}
+                              onChange={(value) => setLimits((prev) => ({ ...prev, [category.id]: value }))}
+                              currencyPrefix={symbol}
+                              placeholder="No limit"
+                              disabled={saving}
+                              invalid={Boolean(invalid)}
+                            />
+                          </div>
                         </div>
-                      )}
-                      {invalid && parsed && !parsed.ok && (
-                        <p className="mt-1 text-[11.5px] font-medium text-danger">{parsed.error}</p>
-                      )}
-                    </div>
-                    <div className="w-[112px] shrink-0 sm:w-[150px]">
-                      <label htmlFor={`limit-${category.id}`} className="sr-only">
-                        Monthly limit for {category.name}
-                      </label>
-                      <CurrencyInput
-                        id={`limit-${category.id}`}
-                        labelledBy={labelId}
-                        value={limits[category.id] ?? ""}
-                        onChange={(value) => setLimits((prev) => ({ ...prev, [category.id]: value }))}
-                        currencyPrefix={symbol}
-                        placeholder="No limit"
-                        disabled={saving}
-                        invalid={Boolean(invalid)}
-                      />
+                        {hasLimit && (
+                          <div className="mt-2 max-w-[260px]">
+                            <ProgressBar
+                              value={clampPct(budgetCat.pct)}
+                              tone={budgetCat.pct > 100 ? "danger" : budgetCat.pct >= 80 ? "warning" : "accent"}
+                              height="xs"
+                              label={`${category.name} limit used`}
+                            />
+                          </div>
+                        )}
+                        {invalid && parsed && !parsed.ok && (
+                          <p className="mt-1 text-[11.5px] font-medium text-danger">{parsed.error}</p>
+                        )}
+                      </div>
                     </div>
                   </li>
                 );

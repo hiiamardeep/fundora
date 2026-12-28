@@ -102,7 +102,8 @@ export function PeriodSelector({
             {pending && preset === item.key ? (
               <LoaderCircle size={13} className="animate-spin" aria-hidden="true" />
             ) : null}
-            {SHORT_LABEL[item.key]}
+            <span className="sm:hidden">{SHORT_LABEL[item.key]}</span>
+            <span className="hidden sm:inline">{item.label}</span>
           </button>
         ))}
       </div>
