@@ -14,6 +14,7 @@ import {
   FileSpreadsheet,
   KeyRound,
   LoaderCircle,
+  LogOut,
   Monitor,
   Moon,
   Palette,
@@ -101,6 +102,7 @@ function ProfileSection({ user }: { user: User }) {
   const [name, setName] = useState(user.name);
   const [email, setEmail] = useState(user.email);
   const [saving, setSaving] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const dirty = name.trim() !== user.name || email.trim().toLowerCase() !== user.email;
@@ -140,6 +142,18 @@ function ProfileSection({ user }: { user: User }) {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Still send the person to sign-in even if the request fails.
+    }
+    router.replace("/login");
+    router.refresh();
   }
 
   return (
@@ -207,9 +221,9 @@ function ProfileSection({ user }: { user: User }) {
             />
           </div>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-[12px] text-muted">Your email is used only to sign in.</p>
-          <Button type="submit" size="sm" disabled={saving || !dirty}>
+          <Button type="submit" size="sm" disabled={saving || !dirty} className="sm:shrink-0">
             {saving ? (
               <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
             ) : (
@@ -219,6 +233,29 @@ function ProfileSection({ user }: { user: User }) {
           </Button>
         </div>
       </form>
+
+      <div className="mt-4 flex flex-col gap-3 border-t border-line/70 pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-[13px] font-bold text-ink">Sign out</p>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
+            Sign out of this device. Your data stays safe.
+          </p>
+        </div>
+        <Button
+          variant="secondary"
+          size="sm"
+          onClick={handleSignOut}
+          disabled={signingOut}
+          className="sm:shrink-0"
+        >
+          {signingOut ? (
+            <LoaderCircle size={14} className="animate-spin" aria-hidden="true" />
+          ) : (
+            <LogOut size={14} aria-hidden="true" />
+          )}
+          {signingOut ? "Signing out…" : "Sign out"}
+        </Button>
+      </div>
     </Panel>
   );
 }
