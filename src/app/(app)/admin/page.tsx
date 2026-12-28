@@ -146,7 +146,7 @@ export default async function AdminPage({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="stagger grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile
           label="Total users"
           value={overview.totalUsers}
@@ -210,7 +210,7 @@ export default async function AdminPage({
           className="lg:col-span-2"
         >
           <div className="grid grid-cols-7 items-end gap-2 pt-2 sm:gap-3">
-            {activity.map((day) => {
+            {activity.map((day, index) => {
               const txHeight = Math.max(4, Math.round((day.transactions / peakTx) * 100));
               const userHeight = Math.max(2, Math.round((day.newUsers / peakTx) * 100));
               const date = new Date(`${day.date}T00:00:00Z`);
@@ -219,13 +219,13 @@ export default async function AdminPage({
                 <div key={day.date} className="flex min-w-0 flex-col items-center gap-2">
                   <div className="flex h-[104px] w-full items-end justify-center gap-1">
                     <div
-                      className="w-1/3 max-w-[22px] rounded-t-md bg-accent/20"
-                      style={{ height: `${userHeight}%` }}
+                      className="animate-bar-rise w-1/3 max-w-[22px] rounded-t-md bg-accent/20"
+                      style={{ height: `${userHeight}%`, animationDelay: `${index * 65}ms` }}
                       title={`${day.newUsers} new users`}
                     />
                     <div
-                      className="w-1/3 max-w-[22px] rounded-t-md bg-accent"
-                      style={{ height: `${txHeight}%` }}
+                      className="animate-bar-rise w-1/3 max-w-[22px] rounded-t-md bg-accent"
+                      style={{ height: `${txHeight}%`, animationDelay: `${index * 65 + 80}ms` }}
                       title={`${day.transactions} transactions`}
                     />
                   </div>

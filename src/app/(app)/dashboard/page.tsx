@@ -105,7 +105,7 @@ export default async function DashboardPage({
       {alert && <BudgetAlertBanner alert={alert} month={data.currentMonth} currency={currency} />}
 
       {/* Summary cards */}
-      <section aria-label="Financial summary" className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      <section aria-label="Financial summary" className="stagger grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="balance-card relative col-span-2 flex flex-col justify-between overflow-hidden rounded-[18px] p-4 sm:p-5 lg:col-span-1">
           <div className="relative flex items-start justify-between gap-2">
             <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-white/70 sm:text-xs">

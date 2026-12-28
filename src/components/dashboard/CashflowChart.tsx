@@ -46,7 +46,7 @@ export function CashflowChart({
       ) : (
         <div>
           <div className="flex h-[212px] items-stretch gap-2 sm:gap-4" role="img" aria-label="Income and expenses over the last six months">
-            {series.map((point) => {
+            {series.map((point, index) => {
               const current = point.month === highlightMonth;
               return (
                 <div key={point.month} className="group relative flex min-w-0 flex-1 flex-col justify-end">
@@ -59,13 +59,13 @@ export function CashflowChart({
 
                   <div className="flex h-full items-end justify-center gap-1.5 rounded-xl bg-surface-2/60 px-1.5 pb-0 pt-3 transition-colors group-hover:bg-surface-2 sm:gap-2.5">
                     <div
-                      className="w-[38%] max-w-[26px] rounded-t-lg bg-gradient-to-t from-[var(--accent-strong)] to-[var(--accent)] transition-all duration-500"
-                      style={{ height: barHeight(point.incomeMinor) }}
+                      className="animate-bar-rise w-[38%] max-w-[26px] rounded-t-lg bg-gradient-to-t from-[var(--accent-strong)] to-[var(--accent)] transition-all duration-500"
+                      style={{ height: barHeight(point.incomeMinor), animationDelay: `${index * 65}ms` }}
                       title={`${monthLabel(point.month, "long")} income ${formatMoney(point.incomeMinor, currency)}`}
                     />
                     <div
-                      className="w-[38%] max-w-[26px] rounded-t-lg bg-gradient-to-t from-[#b9343a] to-[#e26a6d] transition-all duration-500 dark:from-[#e05a5f] dark:to-[#f79a9d]"
-                      style={{ height: barHeight(point.expenseMinor) }}
+                      className="animate-bar-rise w-[38%] max-w-[26px] rounded-t-lg bg-gradient-to-t from-[#b9343a] to-[#e26a6d] transition-all duration-500 dark:from-[#e05a5f] dark:to-[#f79a9d]"
+                      style={{ height: barHeight(point.expenseMinor), animationDelay: `${index * 65 + 90}ms` }}
                       title={`${monthLabel(point.month, "long")} expenses ${formatMoney(point.expenseMinor, currency)}`}
                     />
                   </div>

@@ -330,7 +330,8 @@
   .btn-primary:hover:not(:disabled) {
     background: var(--accent-strong);
     filter: none;
-    box-shadow: none;
+    transform: translateY(-1px);
+    box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--accent) 65%, transparent);
   }
   .btn-secondary {
     background: var(--surface);
@@ -341,6 +342,7 @@
   .btn-secondary:hover:not(:disabled) {
     background: var(--surface-2);
     border-color: var(--muted);
+    transform: translateY(-1px);
   }
   .btn-ghost {
     background: transparent;
@@ -356,6 +358,7 @@
   }
   .btn-soft:hover:not(:disabled) {
     background: color-mix(in srgb, var(--accent-soft) 82%, var(--accent) 18%);
+    transform: translateY(-1px);
   }
   .btn-danger {
     background: var(--danger);
@@ -431,6 +434,7 @@
     background: var(--surface);
     color: var(--ink);
     box-shadow: 0 1px 2px rgba(13, 33, 25, 0.08), 0 0 0 1px var(--line);
+    animation: softPop 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
   .dark .seg-item[data-active="true"] {
     background: var(--surface-3);
@@ -540,6 +544,23 @@
   100% { transform: translateX(280%); }
 }
 
+@keyframes barRise {
+  from { transform: scaleY(0.08); opacity: 0.35; }
+  to { transform: scaleY(1); opacity: 1; }
+}
+
+@keyframes softPop {
+  0% { transform: scale(0.9); }
+  60% { transform: scale(1.05); }
+  100% { transform: scale(1); }
+}
+
+@keyframes sheenSweep {
+  0%, 68% { transform: translateX(-120%); opacity: 0; }
+  78% { opacity: 0.45; }
+  100% { transform: translateX(260%); opacity: 0; }
+}
+
 .animate-cold-float { animation: coldFloat 3.2s ease-in-out infinite; }
 .cold-progress::after {
   content: "";
@@ -549,6 +570,27 @@
   border-radius: 999px;
   background: var(--accent);
   animation: coldSweep 1.9s ease-in-out infinite;
+}
+
+.animate-bar-rise {
+  transform-origin: bottom;
+  animation: barRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.animate-soft-pop { animation: softPop 0.3s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.progress-fill {
+  position: relative;
+  overflow: hidden;
+}
+.progress-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 35%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  animation: sheenSweep 3.6s ease-in-out infinite;
+}
+.dark .progress-fill::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent);
 }
 
 .animate-fade-in { animation: fadeIn 0.25s ease both; }
@@ -571,6 +613,8 @@
 .stagger > *:nth-child(4) { animation-delay: 0.14s; }
 .stagger > *:nth-child(5) { animation-delay: 0.18s; }
 .stagger > *:nth-child(6) { animation-delay: 0.22s; }
+.stagger > *:nth-child(7) { animation-delay: 0.26s; }
+.stagger > *:nth-child(8) { animation-delay: 0.3s; }
 
 /* Hide number input spinners */
 input[type="number"]::-webkit-outer-spin-button,

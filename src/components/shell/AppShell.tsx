@@ -273,7 +273,7 @@ function MobileNav() {
         <span
           className={cn(
             "flex h-7 w-11 items-center justify-center rounded-full transition-colors",
-            active ? "bg-accent-soft text-accent-ink" : "text-muted group-hover:text-ink",
+            active ? "animate-soft-pop bg-accent-soft text-accent-ink" : "text-muted group-hover:text-ink",
           )}
         >
           <Icon size={19} strokeWidth={active ? 2.3 : 1.9} aria-hidden="true" />
